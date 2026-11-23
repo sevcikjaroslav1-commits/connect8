@@ -4219,14 +4219,53 @@ body.c8v-full #view-video .video-comments-modal{position:fixed;}
     </div>
   </div>
 
-  <!-- ============ ZOZNAM KONVERZÁCIÍ ============ -->
-  <div class="conv-modal" id="conv-modal">
-    <div class="conv-card">
-      <div class="conv-header">
-        <span>💬 Správy</span>
-        <button onclick="closeConvModal()">✕</button>
+  <!-- ============ PANEL SPRÁVY (nový Messenger) ============
+       Mobil: celá obrazovka. Počítač: panel úplne vpravo, stránka ostáva viditeľná.
+       Spodné záložky: Chaty / Ľudia / Hovory. Logika: blok "C8 MESSENGER" pred </body>. -->
+  <div class="conv-modal" id="conv-modal" onclick="if(event.target===this) closeConvModal()">
+    <div class="c8m-card" role="dialog" aria-label="Správy">
+      <div class="c8m-head">
+        <h3 id="c8m-title">Chaty</h3>
+        <button type="button" class="c8m-hbtn" onclick="c8mTab('people')" title="Nová správa" aria-label="Nová správa">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg>
+        </button>
+        <button type="button" class="c8m-hbtn" onclick="closeConvModal()" title="Zavrieť" aria-label="Zavrieť">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
       </div>
-      <div class="conv-list" id="conv-list"></div>
+      <label class="c8m-search">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+        <input type="search" id="c8m-q" placeholder="Hľadať v Správach" aria-label="Hľadať v Správach" oninput="c8mSearch(this.value)">
+      </label>
+      <div class="c8m-body">
+        <!-- Chaty -->
+        <div class="c8m-pane" id="c8m-pane-chats">
+          <div class="c8m-online" id="c8m-online"></div>
+          <div class="c8m-filters">
+            <button type="button" class="on" data-f="all" onclick="c8mFilter('all')">Všetky</button>
+            <button type="button" data-f="unread" onclick="c8mFilter('unread')">Neprečítané</button>
+          </div>
+          <div class="conv-list" id="conv-list"></div>
+        </div>
+        <!-- Ľudia -->
+        <div class="c8m-pane" id="c8m-pane-people" hidden><div id="c8m-people"></div></div>
+        <!-- Hovory -->
+        <div class="c8m-pane" id="c8m-pane-calls" hidden><div id="c8m-calls"></div></div>
+      </div>
+      <nav class="c8m-tabs" aria-label="Správy">
+        <button type="button" class="on" data-tab="chats" onclick="c8mTab('chats')">
+          <span class="c8m-ic"><svg viewBox="0 0 24 24" width="23" height="23" fill="currentColor"><path d="M12 3C6.8 3 3 6.6 3 11.2c0 2.5 1.1 4.6 3 6.1V21l3.3-1.8c.9.2 1.8.3 2.7.3 5.2 0 9-3.6 9-8.3S17.2 3 12 3z"/></svg><span class="c8m-bd red" id="c8m-bd-chats"></span></span>
+          <span class="c8m-tl">Chaty</span>
+        </button>
+        <button type="button" data-tab="people" onclick="c8mTab('people')">
+          <span class="c8m-ic"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5"/><circle cx="17" cy="9" r="2.7"/><path d="M16 14.6c2.6.1 4.6 1.9 5.3 4.9"/></svg><span class="c8m-bd green" id="c8m-bd-people"></span></span>
+          <span class="c8m-tl">Ľudia</span>
+        </button>
+        <button type="button" data-tab="calls" onclick="c8mTab('calls')">
+          <span class="c8m-ic"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a1 1 0 0 1-1 1A16 16 0 0 1 4 5a1 1 0 0 1 1-1z"/></svg><span class="c8m-bd red" id="c8m-bd-calls"></span></span>
+          <span class="c8m-tl">Hovory</span>
+        </button>
+      </nav>
     </div>
   </div>
 
@@ -10304,17 +10343,23 @@ function buildVoiceBubble(m, mine){
   return bubble;
 }
 
+// Panel Správy: tlačidlo v hlavičke ho otvára aj zatvára (na počítači ostáva stránka viditeľná)
 function openConvModal(){
   if(!FIREBASE_CONFIGURED || !db){
     alert('Správy sú dostupné len s pripojenou databázou.');
     return;
   }
-  document.getElementById('conv-modal').classList.add('open');
+  const m = document.getElementById('conv-modal');
+  if(m.classList.contains('open')){ closeConvModal(); return; }
+  m.classList.add('open');
+  document.body.classList.add('c8m-open');
+  if(typeof c8mOnOpen === 'function') c8mOnOpen();
   renderConversationsList();
 }
 
 function closeConvModal(){
   document.getElementById('conv-modal').classList.remove('open');
+  document.body.classList.remove('c8m-open');
 }
 
 function subscribeConversations(){
@@ -10362,18 +10407,27 @@ function updateMessengerBadge(count){
   if(!badge) return;
   badge.textContent = count > 99 ? '99+' : String(count);
   badge.classList.toggle('show', count > 0);
+  // to isté číslo aj na záložke Chaty v paneli Správy
+  const tb = document.getElementById('c8m-bd-chats');
+  if(tb){ tb.textContent = count > 99 ? '99+' : String(count); tb.classList.toggle('show', count > 0); }
 }
 
+// Zoznam chatov v paneli Správy (vzhľad ako Messenger: tučné neprečítané, bodka, čas, online bodka, krúžok príbehu)
 function renderConversationsList(){
   const list = document.getElementById('conv-list');
   if(!list) return;
   list.innerHTML = '';
+  if(typeof c8mRenderOnline === 'function') c8mRenderOnline();
+
+  const q = (typeof c8mState !== 'undefined' ? c8mState.q : '').trim().toLowerCase();
+  const onlyUnread = (typeof c8mState !== 'undefined' && c8mState.filter === 'unread');
 
   if(!cachedConversations.length){
-    list.innerHTML = '<div class="profile-empty">Zatiaľ nemáš žiadne správy.</div>';
+    list.innerHTML = '<div class="profile-empty">' + escapeHtml(t('Zatiaľ nemáš žiadne správy.')) + '</div>';
     return;
   }
 
+  let shown = 0;
   cachedConversations.forEach(chat=>{
     const otherUid = (chat.participants || []).find(uid=>uid !== currentUser.uid);
     if(!otherUid) return;
@@ -10382,46 +10436,61 @@ function renderConversationsList(){
     const otherPhoto = (profilesCache[otherUid] && profilesCache[otherUid].photo) || null;
     cacheProfile(otherUid, otherName, otherPhoto);
 
-    const item = document.createElement('div');
-    item.className = 'conv-item';
+    if(onlyUnread && !(chat.unreadCount > 0)) return;
+    if(q && otherName.toLowerCase().indexOf(q) === -1) return;
+    shown++;
+
+    const unread = chat.unreadCount > 0;
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.className = 'conv-item c8m-row' + (unread ? ' unread' : '');
     item.onclick = ()=>{
-      closeConvModal();
+      if(!window.matchMedia('(min-width: 900px)').matches) closeConvModal(); // na počítači panel ostáva
       openChatWithUser({ uid: otherUid, name: otherName, photoURL: otherPhoto });
     };
 
+    const avWrap = document.createElement('span');
+    avWrap.className = 'c8m-avw';
     const av = document.createElement('div');
     av.className = 'avatar';
-    if(otherPhoto){
-      av.style.backgroundImage = `url(${otherPhoto})`;
-      av.style.backgroundSize = 'cover';
-      av.style.backgroundPosition = 'center';
-    } else {
-      av.textContent = initials(otherName);
+    av.setAttribute('data-c8st-uid', otherUid); // krúžok príbehu sa doplní sám
+    applyProfileAvatar(av, { name: otherName, photoURL: otherPhoto });
+    avWrap.appendChild(av);
+    const st = (typeof getPresenceState === 'function') ? getPresenceState(otherUid) : 'offline';
+    if(st !== 'offline'){
+      const dot = document.createElement('span');
+      dot.className = 'c8m-dot ' + st;
+      avWrap.appendChild(dot);
     }
 
-    const info = document.createElement('div');
+    const info = document.createElement('span');
     info.className = 'conv-info';
-    const nameEl = document.createElement('div');
+    const nameEl = document.createElement('span');
     nameEl.className = 'conv-name';
     nameEl.textContent = otherName;
-    const lastEl = document.createElement('div');
+    const lastEl = document.createElement('span');
     lastEl.className = 'conv-last';
-    lastEl.textContent = chat.lastMessage || '';
+    const mine = chat.lastSenderId && chat.lastSenderId === currentUser.uid;
+    const when = (typeof c8mTime === 'function') ? c8mTime(chat.lastTimestamp) : '';
+    lastEl.textContent = (mine ? t('Ty') + ': ' : '') + (chat.lastMessage || '') + (when ? ' · ' + when : '');
     info.appendChild(nameEl);
     info.appendChild(lastEl);
 
-    item.appendChild(av);
+    item.appendChild(avWrap);
     item.appendChild(info);
 
-    if(chat.unreadCount > 0){
-      const badge = document.createElement('div');
+    if(unread){
+      const badge = document.createElement('span');
       badge.className = 'conv-unread-badge';
-      badge.textContent = chat.unreadCount;
+      badge.textContent = chat.unreadCount > 9 ? '9+' : chat.unreadCount;
       item.appendChild(badge);
     }
-
     list.appendChild(item);
   });
+
+  if(!shown){
+    list.innerHTML = '<div class="profile-empty">' + escapeHtml(t(onlyUnread ? 'Nemáš žiadne neprečítané správy.' : 'Nikto sa nenašiel.')) + '</div>';
+  }
 }
 
 // Ak niekto je už prihlásený (napr. po obnovení stránky), Firebase to zistí sám
@@ -28251,5 +28320,321 @@ html body #view-profile.c8pd-on #c8pv-row,html body #view-profile.c8pd-on #c8pv-
 .call-modal.c8spk-video .c8spk-vpill.me{top:calc(16px + env(safe-area-inset-top,0px) + 156px);right:16px;}
 .call-modal.c8spk-video .c8spk-vpill.him{left:16px;bottom:100px;}
 </style>
+<!-- ===================== C8 MESSENGER – panel Správy (Chaty / Ľudia / Hovory) =====================
+     Mobil: panel na celú obrazovku. Počítač (≥ 900 px): panel úplne vpravo pod hlavičkou,
+     stránka (Plocha, Videá, Bazár…) ostáva viditeľná. Zoznam chatov kreslí renderConversationsList().
+     Hovory: záznam posledných hovorov sa ukladá len v tomto zariadení (localStorage), nikam sa neposiela. -->
+<style>
+#conv-modal{background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;padding:0;align-items:stretch;justify-content:flex-end;}
+#conv-modal .c8m-card{width:100%;height:100%;max-width:none;max-height:none;border-radius:0;background:var(--surface,#fff);color:var(--text,#14141A);display:flex;flex-direction:column;overflow:hidden;font-family:Inter,system-ui,sans-serif;}
+@media (min-width:900px){
+  #conv-modal{inset:var(--c8m-top,0px) 0 0 auto;width:380px;z-index:590;}
+  #conv-modal .c8m-card{border-left:1px solid var(--line,#E4E5EA);box-shadow:-10px 0 30px rgba(20,20,26,.08);}
+}
+#conv-modal .c8m-head{display:flex;align-items:center;gap:8px;padding:16px 14px 10px;}
+#conv-modal .c8m-head h3{flex:1;margin:0;font-size:24px;font-weight:800;letter-spacing:-.3px;}
+#conv-modal .c8m-hbtn{width:38px;height:38px;border:0;border-radius:50%;background:#F2F3F5;color:#14141A;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none;}
+#conv-modal .c8m-hbtn:hover{background:#E8E9EE;}
+#conv-modal .c8m-search{display:flex;align-items:center;gap:8px;height:40px;margin:0 14px 8px;padding:0 14px;border-radius:999px;background:#F2F3F5;color:#6B6E76;}
+#conv-modal .c8m-search input{flex:1;min-width:0;border:0;background:transparent;font:400 15px Inter,system-ui,sans-serif;color:#14141A;outline:none;}
+#conv-modal .c8m-body{flex:1;min-height:0;overflow-y:auto;}
+#conv-modal .c8m-pane[hidden]{display:none;}
+/* rad ľudí online */
+#conv-modal .c8m-online{display:flex;gap:12px;padding:4px 14px 10px;overflow-x:auto;scrollbar-width:none;}
+#conv-modal .c8m-online::-webkit-scrollbar{display:none;}
+#conv-modal .c8m-online:empty{display:none;}
+#conv-modal .c8m-on{display:flex;flex-direction:column;align-items:center;gap:5px;width:60px;flex:none;border:0;background:transparent;padding:4px 0;cursor:pointer;color:#4B4E5A;font:500 12px Inter,system-ui,sans-serif;}
+#conv-modal .c8m-on .c8m-nm{width:60px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center;}
+/* filtre */
+#conv-modal .c8m-filters{display:flex;gap:8px;padding:0 14px 6px;}
+#conv-modal .c8m-filters button{height:32px;padding:0 14px;border:0;border-radius:999px;background:#F2F3F5;color:#4B4E5A;font:600 13px Inter,system-ui,sans-serif;cursor:pointer;}
+#conv-modal .c8m-filters button.on{background:var(--mode-feed-soft,#ECEAFF);color:var(--mode-feed,#5B4CFF);font-weight:700;}
+/* riadky */
+#conv-modal .conv-list{overflow:visible;padding:2px 6px 8px;}
+#conv-modal .c8m-row{position:relative;display:flex;align-items:center;gap:12px;width:100%;padding:8px;border:0;border-radius:14px;background:transparent;text-align:left;cursor:pointer;color:inherit;font:inherit;}
+#conv-modal .c8m-row:hover{background:#F4F4F8;}
+#conv-modal .c8m-avw{position:relative;flex:none;display:flex;}
+#conv-modal .avatar{width:52px;height:52px;min-width:52px;border-radius:50%;font-size:17px;font-weight:700;display:flex;align-items:center;justify-content:center;background-size:cover;background-position:center;}
+#conv-modal .c8m-on .avatar{width:50px;height:50px;min-width:50px;font-size:16px;}
+#conv-modal .c8m-dot{position:absolute;right:0;bottom:0;width:15px;height:15px;border-radius:50%;border:3px solid var(--surface,#fff);box-sizing:border-box;background:#22C55E;z-index:2;}
+#conv-modal .c8m-dot.away{background:#F59E0B;}
+#conv-modal .conv-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;}
+#conv-modal .conv-name{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+#conv-modal .conv-last{font-size:13px;color:var(--text-dim,#6B6E76);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+#conv-modal .c8m-row.unread .conv-name{font-weight:800;}
+#conv-modal .c8m-row.unread .conv-last{color:var(--text,#14141A);font-weight:600;}
+#conv-modal .conv-unread-badge{position:static;transform:none;flex:none;min-width:22px;height:22px;padding:0 6px;box-sizing:border-box;border-radius:999px;background:var(--mode-feed,#5B4CFF);color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;}
+#conv-modal .c8m-sec{padding:10px 14px 4px;font-size:12px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:var(--text-dim,#6B6E76);}
+#conv-modal .c8m-act{width:38px;height:38px;flex:none;border:0;border-radius:50%;background:#F2F3F5;display:flex;align-items:center;justify-content:center;cursor:pointer;}
+#conv-modal .c8m-act:disabled{opacity:.4;cursor:default;}
+#conv-modal .c8m-row .c8m-sub{display:flex;align-items:center;gap:5px;}
+#conv-modal .c8m-row.missed .conv-name{color:#B91C1C;}
+#conv-modal .profile-empty{padding:26px 16px;text-align:center;color:var(--text-dim,#6B6E76);font-size:14px;}
+/* spodné záložky Chaty / Ľudia / Hovory */
+#conv-modal .c8m-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:6px 8px calc(8px + env(safe-area-inset-bottom));border-top:1px solid var(--line,#E4E5EA);background:var(--surface,#fff);}
+#conv-modal .c8m-tabs button{display:flex;flex-direction:column;align-items:center;gap:3px;min-height:54px;padding:6px 0;border:0;border-radius:12px;background:transparent;color:#6B6E76;font:600 11px Inter,system-ui,sans-serif;cursor:pointer;}
+#conv-modal .c8m-tabs button.on{background:var(--mode-feed-soft,#ECEAFF);color:var(--mode-feed,#5B4CFF);font-weight:700;}
+#conv-modal .c8m-ic{position:relative;display:flex;}
+#conv-modal .c8m-bd{display:none;position:absolute;top:-5px;right:-12px;min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:999px;font-size:10px;font-weight:700;align-items:center;justify-content:center;border:2px solid var(--surface,#fff);}
+#conv-modal .c8m-bd.show{display:flex;}
+#conv-modal .c8m-bd.red{background:#E11D48;color:#fff;}
+#conv-modal .c8m-bd.green{background:#DCFCE7;color:#166534;right:-15px;}
+</style>
+<script>
+/* ===================== C8 MESSENGER – logika panelu Správy ===================== */
+const c8mState = { tab: 'chats', filter: 'all', q: '' };
+const c8mT = (x)=> (typeof t === 'function' ? t(x) : x);
+const c8mEl = (id)=> document.getElementById(id);
+const c8mIsDesk = ()=> window.matchMedia('(min-width: 900px)').matches;
+
+// čas správy/hovoru: teraz · 9 min · 14:05 · Po · 12.11.
+function c8mTime(ts){
+  const ms = ts && ts.toMillis ? ts.toMillis() : (typeof ts === 'number' ? ts : 0);
+  if(!ms) return '';
+  const d = new Date(ms), now = new Date(), diff = (now - d) / 60000;
+  if(diff < 1) return c8mT('teraz');
+  if(diff < 60) return Math.floor(diff) + ' min';
+  if(d.toDateString() === now.toDateString()) return d.toLocaleTimeString('sk-SK', { hour: '2-digit', minute: '2-digit' });
+  if(diff < 7 * 1440) return [c8mT('Ne'), c8mT('Po'), c8mT('Ut'), c8mT('St'), c8mT('Št'), c8mT('Pi'), c8mT('So')][d.getDay()];
+  return d.getDate() + '.' + (d.getMonth() + 1) + '.';
+}
+
+// panel na počítači začína pod hlavičkou Connect8 (hlavička sa pri rolovaní schováva)
+let c8mRaf = 0;
+function c8mPlace(){
+  const m = c8mEl('conv-modal'); if(!m) return;
+  if(!c8mIsDesk()){ m.style.removeProperty('--c8m-top'); return; }
+  const h = document.querySelector('.c8h');
+  const b = h ? Math.max(0, Math.round(h.getBoundingClientRect().bottom)) : 0;
+  m.style.setProperty('--c8m-top', b + 'px');
+}
+window.addEventListener('scroll', ()=>{ if(!document.body.classList.contains('c8m-open') || c8mRaf) return; c8mRaf = requestAnimationFrame(()=>{ c8mRaf = 0; c8mPlace(); }); }, { passive: true });
+window.addEventListener('resize', ()=>{ if(document.body.classList.contains('c8m-open')) c8mPlace(); });
+
+function c8mOnOpen(){ c8mPlace(); setTimeout(c8mPlace, 300); c8mTab(c8mState.tab); }
+
+function c8mTab(tab){
+  const m = c8mEl('conv-modal');
+  if(m && !m.classList.contains('open')){ c8mState.tab = tab; openConvModal(); return; }
+  c8mState.tab = tab;
+  ['chats', 'people', 'calls'].forEach(x=>{
+    const p = c8mEl('c8m-pane-' + x); if(p) p.hidden = (x !== tab);
+  });
+  document.querySelectorAll('#conv-modal .c8m-tabs button').forEach(b=> b.classList.toggle('on', b.dataset.tab === tab));
+  c8mEl('c8m-title').textContent = c8mT(tab === 'people' ? 'Ľudia' : tab === 'calls' ? 'Hovory' : 'Chaty');
+  c8mEl('c8m-q').placeholder = c8mT(tab === 'people' ? 'Hľadať ľudí' : tab === 'calls' ? 'Hľadať v hovoroch' : 'Hľadať v Správach');
+  if(tab === 'chats') renderConversationsList();
+  if(tab === 'people') c8mRenderPeople();
+  if(tab === 'calls'){ c8mRenderCalls(); c8mCallsSeen(); }
+}
+function c8mFilter(f){
+  c8mState.filter = f;
+  document.querySelectorAll('#conv-modal .c8m-filters button').forEach(b=> b.classList.toggle('on', b.dataset.f === f));
+  renderConversationsList();
+}
+function c8mSearch(v){
+  c8mState.q = v || '';
+  if(c8mState.tab === 'chats') renderConversationsList();
+  else if(c8mState.tab === 'people') c8mRenderPeople();
+  else c8mRenderCalls();
+}
+
+/* ---------- Ľudia: kto je online / nedávno ---------- */
+function c8mUserOf(uid){
+  const pc8 = (typeof profilesCache !== 'undefined' && profilesCache[uid]) || {};
+  const ps = (typeof presenceStatus !== 'undefined' && presenceStatus[uid]) || {};
+  return { uid, name: pc8.name || ps.name || c8mT('Používateľ'), photoURL: pc8.photo || null };
+}
+function c8mOnlineList(){
+  if(typeof presenceStatus === 'undefined' || !presenceStatus || typeof currentUser === 'undefined' || !currentUser) return [];
+  const blocked = (uid)=>{ try{ return typeof blockedSet !== 'undefined' && blockedSet && blockedSet.has(uid); }catch(_){ return false; } };
+  return Object.keys(presenceStatus)
+    .filter(uid=> uid !== currentUser.uid && !blocked(uid))
+    .map(uid=> Object.assign(c8mUserOf(uid), { st: getPresenceState(uid) }))
+    .filter(u=> u.st !== 'offline')
+    .sort((a, b)=> (a.st === 'online' ? 0 : 1) - (b.st === 'online' ? 0 : 1) || a.name.localeCompare(b.name, 'sk'));
+}
+function c8mAvatar(u, withDot){
+  const w = document.createElement('span'); w.className = 'c8m-avw';
+  const av = document.createElement('div'); av.className = 'avatar';
+  av.setAttribute('data-c8st-uid', u.uid);
+  applyProfileAvatar(av, u);
+  w.appendChild(av);
+  if(withDot && u.st && u.st !== 'offline'){ const d = document.createElement('span'); d.className = 'c8m-dot ' + u.st; w.appendChild(d); }
+  return w;
+}
+// rad ľudí online nad zoznamom chatov
+function c8mRenderOnline(){
+  const box = c8mEl('c8m-online'); if(!box) return;
+  box.innerHTML = '';
+  c8mOnlineList().slice(0, 20).forEach(u=>{
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'c8m-on'; b.title = u.name;
+    b.onclick = ()=>{ if(!c8mIsDesk()) closeConvModal(); openChatWithUser(u); };
+    b.appendChild(c8mAvatar(u, true));
+    const n = document.createElement('span'); n.className = 'c8m-nm'; n.textContent = u.name.split(' ')[0];
+    b.appendChild(n);
+    box.appendChild(b);
+  });
+  c8mPeopleBadge();
+}
+function c8mPeopleBadge(){
+  const n = c8mOnlineList().filter(u=> u.st === 'online').length;
+  const b = c8mEl('c8m-bd-people'); if(!b) return;
+  b.textContent = n > 99 ? '99+' : String(n);
+  b.classList.toggle('show', n > 0);
+}
+const C8M_PHONE = '<svg viewBox="0 0 24 24" width="17" height="17" fill="#16A34A"><path d="M6.6 3.5l2.6.4 1.4 4.4-2 1.5a12 12 0 0 0 5.6 5.6l1.5-2 4.4 1.4.4 2.6a2 2 0 0 1-2 2.1A16.5 16.5 0 0 1 4.5 5.5a2 2 0 0 1 2.1-2z"/></svg>';
+const C8M_VIDEO = '<svg viewBox="0 0 24 24" width="19" height="19" fill="#5B4CFF"><rect x="2.5" y="6" width="13" height="12" rx="3"/><path d="M16.5 10.5l5-3v9l-5-3z"/></svg>';
+const C8M_MSG = '<svg viewBox="0 0 24 24" width="18" height="18" fill="#5B4CFF"><path d="M12 3C6.8 3 3 6.6 3 11.2c0 2.5 1.1 4.6 3 6.1V21l3.3-1.8c.9.2 1.8.3 2.7.3 5.2 0 9-3.6 9-8.3S17.2 3 12 3z"/></svg>';
+function c8mRenderPeople(){
+  const box = c8mEl('c8m-people'); if(!box) return;
+  box.innerHTML = '';
+  const q = c8mState.q.trim().toLowerCase();
+  const all = c8mOnlineList().filter(u=> !q || u.name.toLowerCase().indexOf(q) !== -1);
+  if(!all.length){ box.innerHTML = '<div class="profile-empty">' + escapeHtml(c8mT(q ? 'Nikto sa nenašiel.' : 'Teraz nie je nikto online.')) + '</div>'; c8mPeopleBadge(); return; }
+  [['online', 'Online teraz'], ['away', 'Nedávno']].forEach(([st, label])=>{
+    const grp = all.filter(u=> u.st === st); if(!grp.length) return;
+    const h = document.createElement('div'); h.className = 'c8m-sec'; h.textContent = c8mT(label) + ' · ' + grp.length; box.appendChild(h);
+    grp.forEach(u=>{
+      const row = document.createElement('div'); row.className = 'c8m-row'; row.style.cursor = 'default';
+      row.appendChild(c8mAvatar(u, true));
+      const info = document.createElement('span'); info.className = 'conv-info';
+      const nm = document.createElement('span'); nm.className = 'conv-name'; nm.textContent = u.name;
+      const sub = document.createElement('span'); sub.className = 'conv-last';
+      sub.textContent = st === 'online' ? c8mT('Aktívny/a teraz') : c8mT('Nedávno') + (typeof getPresenceAgo === 'function' && getPresenceAgo(u.uid) ? ' · ' + getPresenceAgo(u.uid) : '');
+      info.appendChild(nm); info.appendChild(sub); row.appendChild(info);
+      const msg = document.createElement('button'); msg.type = 'button'; msg.className = 'c8m-act'; msg.title = c8mT('Napísať správu'); msg.setAttribute('aria-label', msg.title); msg.innerHTML = C8M_MSG;
+      msg.onclick = ()=>{ if(!c8mIsDesk()) closeConvModal(); openChatWithUser(u); };
+      const call = document.createElement('button'); call.type = 'button'; call.className = 'c8m-act'; call.title = c8mT('Zavolať'); call.setAttribute('aria-label', call.title); call.innerHTML = C8M_PHONE;
+      call.onclick = ()=> startCall(u, 'audio');
+      row.appendChild(msg); row.appendChild(call);
+      box.appendChild(row);
+    });
+  });
+  c8mPeopleBadge();
+}
+
+/* ---------- Hovory: záznam posledných hovorov (len v tomto zariadení) ---------- */
+const C8M_LOG_MAX = 50;
+let c8mCur = null;
+const c8mLogKey = ()=> 'c8callLog_' + ((typeof currentUser !== 'undefined' && currentUser && currentUser.uid) || 'x');
+function c8mLogGet(){ try{ return JSON.parse(localStorage.getItem(c8mLogKey()) || '[]') || []; }catch(_){ return []; } }
+function c8mLogSet(a){ try{ localStorage.setItem(c8mLogKey(), JSON.stringify(a.slice(0, C8M_LOG_MAX))); }catch(_){} }
+function c8mLogAdd(e){
+  e.id = Date.now() + '-' + Math.random().toString(36).slice(2, 7);
+  const a = c8mLogGet(); a.unshift(e); c8mLogSet(a);
+  c8mCur = e.id;
+  c8mCallsBadge();
+  if(c8mState.tab === 'calls' && document.body.classList.contains('c8m-open')) c8mRenderCalls();
+}
+function c8mLogUpd(id, patch){
+  const a = c8mLogGet(); const e = a.find(x=> x.id === id); if(!e) return null;
+  Object.assign(e, patch); c8mLogSet(a); return e;
+}
+// zistí, kedy sa hovor naozaj spojil (kvôli dĺžke hovoru)
+function c8mWatchPc(){
+  if(typeof pc === 'undefined' || !pc || !c8mCur) return;
+  const id = c8mCur, conn = pc;
+  const on = ()=>{ if(conn.connectionState === 'connected'){ const a = c8mLogGet(); const e = a.find(x=> x.id === id); if(e && !e.connectedAt) c8mLogUpd(id, { connectedAt: Date.now() }); } };
+  try{ conn.addEventListener('connectionstatechange', on); }catch(_){}
+  on();
+}
+(function c8mHookCalls(){
+  if(typeof startCall === 'function'){
+    const _start = startCall;
+    startCall = async function(user, type){
+      c8mLogAdd({ dir: 'out', uid: user && user.uid, name: (user && user.name) || '', photo: (user && user.photoURL) || null, type: type || 'audio', ts: Date.now() });
+      const r = await _start.apply(this, arguments); c8mWatchPc(); return r;
+    };
+  }
+  if(typeof showIncomingCall === 'function'){
+    const _show = showIncomingCall;
+    showIncomingCall = function(callId, data){
+      data = data || {};
+      c8mLogAdd({ dir: 'in', uid: data.callerId, name: data.callerName || '', photo: data.callerPhoto || null, type: data.type || 'audio', ts: Date.now(), answered: false });
+      return _show.apply(this, arguments);
+    };
+  }
+  if(typeof acceptIncomingCall === 'function'){
+    const _acc = acceptIncomingCall;
+    acceptIncomingCall = async function(){
+      if(c8mCur) c8mLogUpd(c8mCur, { answered: true });
+      const r = await _acc.apply(this, arguments); c8mWatchPc(); return r;
+    };
+  }
+  if(typeof declineIncomingCall === 'function'){
+    const _dec = declineIncomingCall;
+    declineIncomingCall = async function(){
+      if(c8mCur) c8mLogUpd(c8mCur, { declined: true });
+      c8mCur = null;
+      return _dec.apply(this, arguments);
+    };
+  }
+  if(typeof endCall === 'function'){
+    const _end = endCall;
+    endCall = async function(){
+      if(c8mCur){
+        const e = c8mLogGet().find(x=> x.id === c8mCur);
+        if(e && e.connectedAt && !e.dur) c8mLogUpd(c8mCur, { dur: Math.round((Date.now() - e.connectedAt) / 1000) });
+      }
+      c8mCur = null;
+      return _end.apply(this, arguments);
+    };
+  }
+})();
+const c8mMissed = (e)=> e.dir === 'in' && !e.answered;
+function c8mCallsSeen(){ try{ localStorage.setItem(c8mLogKey() + '_seen', String(Date.now())); }catch(_){} c8mCallsBadge(); }
+function c8mCallsBadge(){
+  let seen = 0; try{ seen = +localStorage.getItem(c8mLogKey() + '_seen') || 0; }catch(_){}
+  const n = c8mLogGet().filter(e=> c8mMissed(e) && !e.declined && e.ts > seen).length;
+  const b = c8mEl('c8m-bd-calls'); if(!b) return;
+  b.textContent = n > 9 ? '9+' : String(n);
+  b.classList.toggle('show', n > 0);
+}
+function c8mRenderCalls(){
+  const box = c8mEl('c8m-calls'); if(!box) return;
+  box.innerHTML = '';
+  const q = c8mState.q.trim().toLowerCase();
+  const list = c8mLogGet().filter(e=> e.uid && (!q || (e.name || '').toLowerCase().indexOf(q) !== -1));
+  if(!list.length){ box.innerHTML = '<div class="profile-empty">' + escapeHtml(c8mT(q ? 'Nikto sa nenašiel.' : 'Zatiaľ žiadne hovory.')) + '</div>'; return; }
+  const h = document.createElement('div'); h.className = 'c8m-sec'; h.textContent = c8mT('Posledné hovory'); box.appendChild(h);
+  list.forEach(e=>{
+    const u = Object.assign(c8mUserOf(e.uid), e.name ? { name: e.name } : {}, e.photo ? { photoURL: e.photo } : {});
+    const missed = c8mMissed(e);
+    const row = document.createElement('div'); row.className = 'c8m-row' + (missed ? ' missed' : ''); row.style.cursor = 'default';
+    row.appendChild(c8mAvatar(u, false));
+    const info = document.createElement('span'); info.className = 'conv-info';
+    const nm = document.createElement('span'); nm.className = 'conv-name'; nm.textContent = u.name;
+    const sub = document.createElement('span'); sub.className = 'conv-last c8m-sub';
+    const label = e.declined ? 'Odmietnutý' : missed ? 'Zmeškaný' : e.dir === 'in' ? 'Prichádzajúci' : 'Odchádzajúci';
+    const dur = e.dur ? ' · ' + Math.floor(e.dur / 60) + ':' + String(e.dur % 60).padStart(2, '0') : '';
+    const arrow = e.dir === 'in' ? 'M17 7L7 17M7 9v8h8' : 'M7 17L17 7M9 7h8v8';
+    sub.innerHTML = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="' + (missed ? '#DC2626' : '#16A34A') + '" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="' + arrow + '"/></svg>'
+      + escapeHtml(c8mT(label) + (e.type === 'video' ? ' ' + c8mT('videohovor') : '') + dur + ' · ' + c8mTime(e.ts));
+    info.appendChild(nm); info.appendChild(sub); row.appendChild(info);
+    const again = document.createElement('button'); again.type = 'button'; again.className = 'c8m-act';
+    const can = (typeof isUserOnline === 'function') ? isUserOnline(e.uid) : true;
+    again.disabled = !can;
+    again.title = can ? c8mT(e.type === 'video' ? 'Videohovor' : 'Zavolať') : c8mT('Používateľ je offline');
+    again.setAttribute('aria-label', again.title);
+    again.innerHTML = e.type === 'video' ? C8M_VIDEO : C8M_PHONE;
+    again.onclick = ()=> startCall(u, e.type === 'video' ? 'video' : 'audio');
+    row.appendChild(again);
+    box.appendChild(row);
+  });
+}
+
+// odznaky Ľudia/Hovory obnovuj priebežne (stav online sa mení)
+setInterval(()=>{
+  try{
+    c8mPeopleBadge(); c8mCallsBadge();
+    if(document.body.classList.contains('c8m-open')){
+      if(c8mState.tab === 'people') c8mRenderPeople();
+      else if(c8mState.tab === 'chats') c8mRenderOnline();
+    }
+  }catch(_){}
+}, 15000);
+</script>
+
 </body>
 </html>
