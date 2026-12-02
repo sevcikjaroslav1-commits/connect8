@@ -4759,6 +4759,23 @@ let pendingVideoUpload = null; // sem sa uloží URL po úspešnom uploade
 // automaticky najlepší/najľahší formát pre daný prehliadač). Vizuálne to takmer
 // nepoznať, ale prenesené dáta (a teda aj Cloudinary kredity) klesnú pri každom
 // jednom prehratí - najmä pri 4K videách z telefónu, kde je rozdiel obrovský.
+// Náhľadový obrázok videa na Ploche (poster). Chrome/PWA si prvý snímok
+// vykreslí sám, ale natívna apka (Android WebView) ukáže len prázdny
+// rámik – preto pri Cloudinary videách necháme Cloudinary vyrobiť JPG
+// zo 1. sekundy (raz, potom sa berie z cache). Pri iných videách sa
+// použije trik #t=0.1, aby prehrávač načítal prvý snímok.
+function c8FeedPoster(url){
+  if(!url || typeof url !== 'string') return '';
+  if(url.includes('res.cloudinary.com') && url.includes('/video/upload/')){
+    return url.replace('/video/upload/', '/video/upload/so_1,w_720,c_limit,q_auto/').replace(/\.[a-z0-9]+(\?.*)?$/i, '.jpg');
+  }
+  return '';
+}
+function c8FeedVideoSrc(url){
+  const src = optimizeCloudinaryVideoUrl(url);
+  if(!src || c8FeedPoster(url) || /#t=/.test(src) || /youtube|youtu\.be/i.test(src)) return src;
+  return src + '#t=0.1';
+}
 function optimizeCloudinaryVideoUrl(url){
   if(!url || typeof url !== 'string') return url;
   if(!url.includes('res.cloudinary.com') || !url.includes('/video/upload/')) return url; // nie je to Cloudinary video
@@ -12008,7 +12025,7 @@ function buildPostCard(p, opts={}){
       </div>
       ` : (p.isVizitka ? buildVizitkaTextBlock(p, p.id) : (p.text ? `<div class="post-text"${p.authorId==='c8bot'?' style="white-space:pre-line"':''}>${escapeHtml(p.text)}</div><div class="post-text-translation" id="post-tr-${p.id}"></div>` : ''))}
       ${p.video ? `<div class="post-video-wrap">
-        <video class="post-video" id="post-video-${p.id}" src="${escapeHtml(optimizeCloudinaryVideoUrl(p.video))}" ${isIOSDevice()?'muted':''} controls playsinline webkit-playsinline preload="metadata" onplay="registerFeedVideoView(${p.id});stopFeedAutoScroll()" onpause="resumeFeedAutoScrollIfNeeded()" onended="resumeFeedAutoScrollIfNeeded()" style="width:100%;border-radius:12px;max-height:480px;background:#000;display:block;"></video>
+        <video class="post-video" id="post-video-${p.id}" src="${escapeHtml(c8FeedVideoSrc(p.video))}"${c8FeedPoster(p.video) ? ` poster="${escapeHtml(c8FeedPoster(p.video))}"` : ''} ${isIOSDevice()?'muted':''} controls playsinline webkit-playsinline preload="metadata" onplay="registerFeedVideoView(${p.id});stopFeedAutoScroll()" onpause="resumeFeedAutoScrollIfNeeded()" onended="resumeFeedAutoScrollIfNeeded()" style="width:100%;border-radius:12px;max-height:480px;background:#000;display:block;"></video>
         <div class="post-video-views-badge" id="post-video-views-${p.id}">👁 ${formatViewCount(p.views||0)}</div>
       </div>` : ''}
       ${(!isEditing && getPostPhotos(p).length) ? (p.isVizitka ? buildVizitkaFeedGallery(getPostPhotos(p)) : buildPostImgGrid(getPostPhotos(p))) : ''}
