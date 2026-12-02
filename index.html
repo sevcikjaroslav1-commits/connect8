@@ -4473,6 +4473,21 @@ async function triggerCallPushNotification(calleeUid, callerName, type, callId){
     body: JSON.stringify({ callId })
   });
 }
+// Hovor prestal zvoniť (prijatý / odmietnutý / zrušený) → Worker pošle
+// natívnej apke volaného "call_end", aby jeho telefón hneď prestal zvoniť.
+const c8CallEndSent = new Set();
+async function c8NotifyCallEnd(callId){
+  try{
+    if(!callId || c8CallEndSent.has(callId) || !auth || !auth.currentUser) return;
+    c8CallEndSent.add(callId);
+    const idToken = await auth.currentUser.getIdToken();
+    fetch(CALL_PUSH_WORKER_URL.replace('/notify-call', '/notify-call-end'), {
+      method: 'POST', keepalive: true,
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + idToken },
+      body: JSON.stringify({ callId })
+    }).catch(()=>{});
+  }catch(e){}
+}
 // zariadenia do profilu prihláseného používateľa. Tento token je to, čo
 // neskôr appka (resp. Cloudflare Worker) použije na poslanie upozornenia
 // na hovor/správu aj vtedy, keď appka nie je práve otvorená.
@@ -14886,7 +14901,7 @@ async function startCall(user, type){
   callDocUnsub = callDoc.onSnapshot(async doc=>{
     const d = doc.data();
     if(!d) return;
-    if(d.status !== 'ringing') stopRingback(); // zdvihol / odmietol / ukončil → vyzváňanie stíchne
+    if(d.status !== 'ringing'){ stopRingback(); c8NotifyCallEnd(doc.id); } // zdvihol / odmietol / ukončil → vyzváňanie stíchne (aj v natívnej apke druhého)
     if(d.status === 'accepted' && d.answer && pc && !pc.currentRemoteDescription){
       await pc.setRemoteDescription(new RTCSessionDescription(d.answer));
       // „Pripájam...“ len kým sa spojenie naozaj nenadviaže (inak by tam ostalo počas celého hovoru)
@@ -15034,7 +15049,10 @@ async function endCall(remoteEnded){
   stopRingtone();
   const callId = currentCallDocId;
   if(callId && !remoteEnded){
-    callDocRef(callId).update({ status:'ended' }).catch(()=>{});
+    const wasCaller = currentCallRole === 'caller';
+    callDocRef(callId).update({ status:'ended' })
+      .then(()=>{ if(wasCaller) c8NotifyCallEnd(callId); })
+      .catch(()=>{});
   }
   if(callDocUnsub){ callDocUnsub(); callDocUnsub = null; }
   if(remoteCandidatesUnsub){ remoteCandidatesUnsub(); remoteCandidatesUnsub = null; }
