@@ -22838,7 +22838,12 @@ c8ApplyFriendsView();
       const btn = document.getElementById('profile-call-audio-btn');
       const shown = !blocked && btn && btn.style.display !== 'none';
       if(!shown || s3 === 'online') note.style.display = 'none';
-      else { note.textContent = s3 === 'away' ? tt('Bol tu nedávno – zazvoní mu to cez notifikáciu') : note.dataset.offText; note.style.display = 'block'; }
+      else {
+        let nat = false; try{ nat = c8NativeCallable.has(vpu.uid); }catch(_){}
+        note.textContent = s3 === 'away' ? tt('Bol tu nedávno – zazvoní mu to cez notifikáciu')
+          : (nat ? tt('Používateľ je offline – zavolaj mu') : tt('Používateľ je offline – môžeš mu napísať správu'));
+        note.style.display = 'block';
+      }
     }
   }
   function paintAll(){ try{ paintUsers(); }catch(_){} try{ paintProfile(); }catch(_){} }
@@ -28889,7 +28894,7 @@ function c8mRenderCalls(){
       + escapeHtml(c8mT(label) + (e.type === 'video' ? ' ' + c8mT('videohovor') : '') + dur + ' · ' + c8mTime(e.ts));
     info.appendChild(nm); info.appendChild(sub); row.appendChild(info);
     const again = document.createElement('button'); again.type = 'button'; again.className = 'c8m-act';
-    const can = (typeof isUserOnline === 'function') ? isUserOnline(e.uid) : true;
+    const can = (typeof c8CanCall === 'function') ? c8CanCall(e.uid) : ((typeof isUserOnline === 'function') ? isUserOnline(e.uid) : true);
     again.disabled = !can;
     again.title = can ? c8mT(e.type === 'video' ? 'Videohovor' : 'Zavolať') : c8mT('Používateľ je offline');
     again.setAttribute('aria-label', again.title);
