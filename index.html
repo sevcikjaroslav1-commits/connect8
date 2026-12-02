@@ -4473,6 +4473,21 @@ async function triggerCallPushNotification(calleeUid, callerName, type, callId){
     body: JSON.stringify({ callId })
   });
 }
+// Hovor prestal zvoniť (prijatý / odmietnutý / zrušený) → Worker pošle
+// natívnej apke volaného "call_end", aby jeho telefón hneď prestal zvoniť.
+const c8CallEndSent = new Set();
+async function c8NotifyCallEnd(callId){
+  try{
+    if(!callId || c8CallEndSent.has(callId) || !auth || !auth.currentUser) return;
+    c8CallEndSent.add(callId);
+    const idToken = await auth.currentUser.getIdToken();
+    fetch(CALL_PUSH_WORKER_URL.replace('/notify-call', '/notify-call-end'), {
+      method: 'POST', keepalive: true,
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + idToken },
+      body: JSON.stringify({ callId })
+    }).catch(()=>{});
+  }catch(e){}
+}
 // zariadenia do profilu prihláseného používateľa. Tento token je to, čo
 // neskôr appka (resp. Cloudflare Worker) použije na poslanie upozornenia
 // na hovor/správu aj vtedy, keď appka nie je práve otvorená.
@@ -4556,7 +4571,9 @@ async function c8NativeSaveToken(token){
     list.push(token);
     const fin = list.slice(-3); // max 3 telefóny s natívnou apkou
     const changed = fin.length !== old.length || fin.some((t,i)=>t !== old[i]);
-    if(changed) await ref.set({ nativeTokens: fin }, { merge: true });
+    if(changed || !(snap.exists && snap.data().hasNativeApp === true)){
+      await ref.set({ nativeTokens: fin, hasNativeApp: true }, { merge: true });
+    }
     try{ localStorage.setItem(key, token); }catch(e){}
   }catch(e){ console.warn('Connect8 natívne: token sa nepodarilo uložiť', e); }
 }
@@ -4568,8 +4585,11 @@ async function c8NativeRemoveToken(){
   try{ token = localStorage.getItem('connect_native_token_' + currentUser.uid); }catch(e){}
   if(!token) return;
   try{
-    await db.collection('profiles').doc(currentUser.uid)
-      .update({ nativeTokens: firebase.firestore.FieldValue.arrayRemove(token) });
+    const ref = db.collection('profiles').doc(currentUser.uid);
+    await ref.update({ nativeTokens: firebase.firestore.FieldValue.arrayRemove(token) });
+    const snap = await ref.get();
+    const left = (snap.exists && Array.isArray(snap.data().nativeTokens)) ? snap.data().nativeTokens.length : 0;
+    if(!left) await ref.update({ hasNativeApp: false });
   }catch(e){}
 }
 
@@ -4635,6 +4655,72 @@ async function c8NativeSetup(){
   // apka bola spustená cez "Prijať" / klik na správu
   try{ c8NativeHandleAction(await C8.getPendingCall()); }catch(e){}
 }
+
+/* ---------- NATÍVNA APKA: potiahni dole = obnoviť (ako v Chrome) ----------
+   Len v natívnej apke a len keď je obsah pod prstom úplne hore.
+   Vypnuté: sekcia Videá (listuje sa prstom), otvorený chat, akékoľvek
+   okno (modal, príbeh, hologram…), písanie do poľa a počas hovoru. */
+(function c8NativePullToRefresh(){
+  if(!C8_NATIVE) return;
+  let startY = 0, startX = 0, pulling = false, dist = 0, ind = null;
+  const LIMIT = 120;
+  function scrolledAncestor(el){
+    while(el && el !== document.documentElement){
+      if(el.scrollTop > 0) return true;
+      el = el.parentElement;
+    }
+    return (window.scrollY || document.documentElement.scrollTop || 0) > 0;
+  }
+  function blocked(tg){
+    try{ if(pc || currentCallDocId) return true; }catch(e){}
+    if(document.body.classList.contains('c8m-chat')) return true;                 // otvorený chat
+    if(!tg || !tg.closest) return true;
+    if(tg.closest('input,textarea,select,[contenteditable="true"],video,canvas,iframe')) return true;
+    if(tg.closest('[class*="modal"],[id*="modal"]')) return true;                // okná, príbehy, hologram…
+    const view = tg.closest('.view');
+    if(!view || view.id === 'view-video') return true;                            // len bežné sekcie, nie Videá
+    return false;
+  }
+  function indicator(){
+    if(ind) return ind;
+    ind = document.createElement('div');
+    ind.style.cssText = 'position:fixed;top:0;left:50%;transform:translate(-50%,-60px);z-index:2147483647;' +
+      'width:44px;height:44px;border-radius:50%;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.25);' +
+      'display:flex;align-items:center;justify-content:center;font-size:24px;color:#9ca3af;transition:opacity .2s;pointer-events:none;opacity:0;';
+    ind.textContent = '↻';
+    document.body.appendChild(ind);
+    return ind;
+  }
+  function hide(){ if(ind){ ind.style.opacity = '0'; ind.style.transform = 'translate(-50%,-60px)'; } }
+  document.addEventListener('touchstart', e=>{
+    pulling = false; dist = 0;
+    if(e.touches.length !== 1 || blocked(e.target) || scrolledAncestor(e.target)) return;
+    startY = e.touches[0].clientY; startX = e.touches[0].clientX;
+    pulling = true;
+  }, { passive: true });
+  document.addEventListener('touchmove', e=>{
+    if(!pulling) return;
+    const dy = e.touches[0].clientY - startY, dx = Math.abs(e.touches[0].clientX - startX);
+    if(dy <= 0 || dx > dy){ dist = 0; hide(); return; }
+    dist = dy;
+    const el = indicator();
+    const y = Math.min(dy * 0.5, LIMIT * 0.7);
+    el.style.opacity = '1';
+    el.style.transform = 'translate(-50%,' + (y - 50) + 'px) rotate(' + Math.round(dy * 2) + 'deg)';
+    el.style.color = dy >= LIMIT ? '#16a34a' : '#9ca3af';
+  }, { passive: true });
+  document.addEventListener('touchend', ()=>{
+    if(!pulling) return;
+    pulling = false;
+    let inCall = false; try{ inCall = !!(pc || currentCallDocId); }catch(e){}
+    if(dist >= LIMIT && !inCall){
+      if(ind){ ind.style.transform = 'translate(-50%,30px)'; ind.style.color = '#16a34a'; }
+      setTimeout(()=>location.reload(), 150);
+    } else hide();
+    dist = 0;
+  }, { passive: true });
+  document.addEventListener('touchcancel', ()=>{ pulling = false; dist = 0; hide(); }, { passive: true });
+})();
 
 let storageMode = "offline"; // "offline" | "online"
 
@@ -6778,8 +6864,12 @@ function renderProfile(){
       callAudioBtn.style.display = 'none';
       callVideoBtn.style.display = 'none';
     } else {
-      if(offNote) offNote.style.display = (profileUser.uid && isUserOnline(profileUser.uid)) ? 'none' : 'block';
-      const online = profileUser.uid ? isUserOnline(profileUser.uid) : false;
+      if(offNote){
+        const isOn = profileUser.uid && isUserOnline(profileUser.uid);
+        offNote.style.display = isOn ? 'none' : 'block';
+        if(!isOn && profileUser.uid) offNote.textContent = c8OfflineNoteText(profileUser.uid);
+      }
+      const online = profileUser.uid ? c8CanCall(profileUser.uid) : false;
       callAudioBtn.style.display = 'flex';
       callVideoBtn.style.display = 'flex';
       callAudioBtn.disabled = !online;
@@ -7002,7 +7092,7 @@ async function shareVizitkaToFeed(){
 function buildCallButtonRow(u){
   const row = document.createElement('div');
   row.className = 'user-card-call-row';
-  const online = isUserOnline(u.id);
+  const online = c8CanCall(u.id);
 
   const audioBtn = document.createElement('button');
   audioBtn.className = 'user-card-call-btn user-card-call-btn-audio';
@@ -10669,6 +10759,7 @@ if(FIREBASE_CONFIGURED){
       await loadState();
       enterApp();
       setupPushNotifications(); // KROK 2: požiada o povolenie a uloží push token
+      c8LoadNativeCallable(true); // kto má natívnu apku (dá sa mu volať aj offline)
     }
     authReadyResolve();
   });
@@ -10790,6 +10881,30 @@ function getPresenceAgo(uid){
   if(h < 24) return tt('pred') + ' ' + h + ' h';
   return formatLastOnline(ts);
 }
+// NATÍVNA APKA: ľudia s natívnou Android apkou zazvonia aj keď sú offline
+// (telefón položený, apka zavretá) – preto im tlačidlo volať ostáva aktívne.
+let c8NativeCallable = new Set();
+let c8NativeCallableAt = 0;
+async function c8LoadNativeCallable(force){
+  try{
+    if(!db || !currentUser) return;
+    if(!force && Date.now() - c8NativeCallableAt < 5 * 60 * 1000) return;
+    c8NativeCallableAt = Date.now();
+    const qs = await db.collection('profiles').where('hasNativeApp', '==', true).get();
+    const set = new Set();
+    qs.forEach(d => set.add(d.id));
+    c8NativeCallable = set;
+    if(typeof updateStatusDots === 'function') updateStatusDots();
+  }catch(e){ console.warn('Connect8: zoznam natívnych apiek', e); }
+}
+setInterval(()=>c8LoadNativeCallable(false), 60 * 1000);
+function c8OfflineNoteText(uid){
+  return c8NativeCallable.has(uid) ? t('Používateľ je offline – zavolaj mu') : t('Používateľ je offline – môžeš mu napísať správu');
+}
+// dá sa mu zavolať? (online / Nedávno / má natívnu apku)
+function c8CanCall(uid){
+  return isUserOnline(uid) || c8NativeCallable.has(uid);
+}
 // dá sa mu zavolať? (online alebo Nedávno)
 function isUserOnline(uid){
   return getPresenceState(uid) !== 'offline';
@@ -10803,11 +10918,15 @@ function updateStatusDots(){
     const pn = document.getElementById('profile-offline-note');
     const vpu = (typeof viewedProfileUser !== 'undefined') ? viewedProfileUser : null;
     if(pa && pv && vpu && vpu.uid && pa.style.display !== 'none'){
-      const on = isUserOnline(vpu.uid);
+      const on = c8CanCall(vpu.uid);
       pa.disabled = !on; pv.disabled = !on;
       pa.title = on ? t('Zavolať') : t('Používateľ je offline');
       pv.title = on ? t('Videohovor') : t('Používateľ je offline');
-      if(pn) pn.style.display = on ? 'none' : 'block';
+      if(pn){
+        const isOn = isUserOnline(vpu.uid);
+        pn.style.display = isOn ? 'none' : 'block';
+        if(!isOn) pn.textContent = c8OfflineNoteText(vpu.uid);
+      }
     }
   }catch(e){}
   document.querySelectorAll('[id^="status-dot-"]').forEach(dot=>{
@@ -10817,7 +10936,7 @@ function updateStatusDots(){
     dot.classList.toggle('away', st === 'away');
   });
   document.querySelectorAll('[data-calluid]').forEach(btn=>{
-    const online = isUserOnline(btn.dataset.calluid);
+    const online = c8CanCall(btn.dataset.calluid);
     btn.disabled = !online;
     btn.title = online ? t(btn.dataset.calltype === 'video' ? 'Videohovor' : 'Zavolať') : t('Používateľ je offline');
   });
@@ -14886,7 +15005,7 @@ async function startCall(user, type){
   callDocUnsub = callDoc.onSnapshot(async doc=>{
     const d = doc.data();
     if(!d) return;
-    if(d.status !== 'ringing') stopRingback(); // zdvihol / odmietol / ukončil → vyzváňanie stíchne
+    if(d.status !== 'ringing'){ stopRingback(); c8NotifyCallEnd(doc.id); } // zdvihol / odmietol / ukončil → vyzváňanie stíchne (aj v natívnej apke druhého)
     if(d.status === 'accepted' && d.answer && pc && !pc.currentRemoteDescription){
       await pc.setRemoteDescription(new RTCSessionDescription(d.answer));
       // „Pripájam...“ len kým sa spojenie naozaj nenadviaže (inak by tam ostalo počas celého hovoru)
@@ -15034,7 +15153,10 @@ async function endCall(remoteEnded){
   stopRingtone();
   const callId = currentCallDocId;
   if(callId && !remoteEnded){
-    callDocRef(callId).update({ status:'ended' }).catch(()=>{});
+    const wasCaller = currentCallRole === 'caller';
+    callDocRef(callId).update({ status:'ended' })
+      .then(()=>{ if(wasCaller) c8NotifyCallEnd(callId); })
+      .catch(()=>{});
   }
   if(callDocUnsub){ callDocUnsub(); callDocUnsub = null; }
   if(remoteCandidatesUnsub){ remoteCandidatesUnsub(); remoteCandidatesUnsub = null; }
@@ -18240,6 +18362,13 @@ const UI_DICT_IT = {
   add(UI_DICT_AT, {"Video": "Video", "Správa": "Nachricht", "Používateľ je offline – môžeš mu napísať správu": "Nutzer ist offline – du kannst ihm eine Nachricht schreiben"});
   add(UI_DICT_DE, {"Video": "Video", "Správa": "Nachricht", "Používateľ je offline – môžeš mu napísať správu": "Nutzer ist offline – du kannst ihm eine Nachricht schreiben"});
   add(UI_DICT_IT, {"Video": "Video", "Správa": "Messaggio", "Používateľ je offline – môžeš mu napísať správu": "L'utente è offline – puoi inviargli un messaggio"});
+  add(UI_DICT_EN, {"Používateľ je offline – zavolaj mu": "User is offline – give them a call"});
+  add(UI_DICT_CZ, {"Používateľ je offline – zavolaj mu": "Uživatel je offline – zavolej mu"});
+  add(UI_DICT_PL, {"Používateľ je offline – zavolaj mu": "Użytkownik jest offline – zadzwoń do niego"});
+  add(UI_DICT_HU, {"Používateľ je offline – zavolaj mu": "A felhasználó offline – hívd fel"});
+  add(UI_DICT_AT, {"Používateľ je offline – zavolaj mu": "Benutzer ist offline – ruf ihn an"});
+  add(UI_DICT_DE, {"Používateľ je offline – zavolaj mu": "Benutzer ist offline – ruf ihn an"});
+  add(UI_DICT_IT, {"Používateľ je offline – zavolaj mu": "L'utente è offline – chiamalo"});
   add(UI_DICT_EN, {"📍 Ukázať moju polohu": "📍 Show my location", "ťa vidí": "can see you", "Prestať": "Stop", "ti ukazuje svoju polohu": "is showing you their location", "ti ukazuje svoju polohu naživo": "is showing you their live location", "Ukázať všetkých na mape": "Show everyone on the map"});
   add(UI_DICT_CZ, {"📍 Ukázať moju polohu": "📍 Ukázat moji polohu", "ťa vidí": "tě vidí", "Prestať": "Přestat", "ti ukazuje svoju polohu": "ti ukazuje svou polohu", "ti ukazuje svoju polohu naživo": "ti ukazuje svou polohu naživo", "Ukázať všetkých na mape": "Ukázat všechny na mapě"});
   add(UI_DICT_PL, {"📍 Ukázať moju polohu": "📍 Pokaż moją lokalizację", "ťa vidí": "cię widzi", "Prestať": "Przestań", "ti ukazuje svoju polohu": "pokazuje ci swoją lokalizację", "ti ukazuje svoju polohu naživo": "pokazuje ci swoją lokalizację na żywo", "Ukázať všetkých na mape": "Pokaż wszystkich na mapie"});
