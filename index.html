@@ -4478,6 +4478,8 @@ async function triggerCallPushNotification(calleeUid, callerName, type, callId){
 // na hovor/správu aj vtedy, keď appka nie je práve otvorená.
 async function setupPushNotifications(){
   if(!FIREBASE_CONFIGURED || !currentUser) return;
+  // NATÍVNA APKA (Google Play, Capacitor): token rieši Android, nie prehliadač
+  if(C8_NATIVE){ c8NativeSetup(); return; }
   if(!('Notification' in window) || !('serviceWorker' in navigator)) return;
   if(FCM_VAPID_KEY.startsWith('VLOZ_SEM')){
     console.warn('Connect8: FCM_VAPID_KEY ešte nie je nastavený — upozornenia na pozadí zatiaľ nefungujú.');
@@ -4521,6 +4523,117 @@ async function setupPushNotifications(){
   }catch(e){
     console.warn('Connect8: nastavenie push notifikácií zlyhalo:', e);
   }
+}
+
+/* =================================================================
+   NATÍVNA APKA CONNECT8 (Android) – zvonenie aj pri zamknutom telefóne
+   Beží LEN v natívnej apke z Google Play. V prehliadači / PWA sa nič nedeje
+   (C8_NATIVE = false), takže web funguje presne ako doteraz.
+   Natívny FCM token sa ukladá do profiles/{uid}.nativeTokens (oddelene od
+   web push tokenov fcmTokens) – Worker podľa toho vie, kam poslať zvonenie.
+================================================================== */
+const C8_NATIVE = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+let c8NativePendingAnswer = null;   // callId, ktorý používateľ prijal v natívnom okne
+let c8NativeListenersOn = false;
+
+function c8NativePlugin(){
+  if(!C8_NATIVE) return null;
+  try{
+    return (window.Capacitor.Plugins && window.Capacitor.Plugins.C8Call) || window.Capacitor.registerPlugin('C8Call');
+  }catch(e){ return null; }
+}
+
+async function c8NativeSaveToken(token){
+  if(!token || !currentUser || !db) return;
+  const key = 'connect_native_token_' + currentUser.uid;
+  let prev = null;
+  try{ prev = localStorage.getItem(key); }catch(e){}
+  try{
+    const ref = db.collection('profiles').doc(currentUser.uid);
+    const snap = await ref.get();
+    const old = (snap.exists && Array.isArray(snap.data().nativeTokens)) ? snap.data().nativeTokens : [];
+    const list = old.filter(t => t && t !== token && t !== prev);
+    list.push(token);
+    const fin = list.slice(-3); // max 3 telefóny s natívnou apkou
+    const changed = fin.length !== old.length || fin.some((t,i)=>t !== old[i]);
+    if(changed) await ref.set({ nativeTokens: fin }, { merge: true });
+    try{ localStorage.setItem(key, token); }catch(e){}
+  }catch(e){ console.warn('Connect8 natívne: token sa nepodarilo uložiť', e); }
+}
+
+// Volaj PRED odhlásením, aby odhlásenému telefónu nechodili hovory
+async function c8NativeRemoveToken(){
+  if(!C8_NATIVE || !currentUser || !db) return;
+  let token = null;
+  try{ token = localStorage.getItem('connect_native_token_' + currentUser.uid); }catch(e){}
+  if(!token) return;
+  try{
+    await db.collection('profiles').doc(currentUser.uid)
+      .update({ nativeTokens: firebase.firestore.FieldValue.arrayRemove(token) });
+  }catch(e){}
+}
+
+// Akcia z natívneho okna: "Prijať" hovor alebo klik na notifikáciu správy
+async function c8NativeHandleAction(d){
+  if(!d || !d.action) return;
+  if(d.action === 'answer' && d.callId){
+    if(currentCallDocId === d.callId && currentCallRole === 'callee' && !pc){
+      acceptIncomingCall();               // web už hovor zobrazil → hneď prijať
+    } else {
+      c8NativePendingAnswer = d.callId;   // prijme sa, keď ho web načíta (showIncomingCall)
+      setTimeout(()=>{ if(c8NativePendingAnswer === d.callId) c8NativePendingAnswer = null; }, 60000);
+    }
+  }
+  if(d.action === 'openChat'){
+    let uid = d.fromUid || null;
+    if(!uid && d.chatId && currentUser){
+      uid = String(d.chatId).split('_').find(x => x && x !== currentUser.uid) || null;
+    }
+    if(!uid || !db) return;
+    try{
+      const snap = await db.collection('profiles').doc(uid).get();
+      const p = snap.exists ? snap.data() : {};
+      openChatWithUser({ uid, name: p.name || 'Používateľ', photoURL: p.avatarPhoto || p.photoURL || null });
+    }catch(e){ console.warn('Connect8 natívne: chat sa nepodarilo otvoriť', e); }
+  }
+}
+
+// Volá showIncomingCall – web hovor zobrazil, natívne zvonenie už netreba
+function c8NativeOnIncoming(callId){
+  const C8 = c8NativePlugin();
+  if(C8) C8.stopRinging().catch(()=>{});
+  if(c8NativePendingAnswer && c8NativePendingAnswer === callId){
+    c8NativePendingAnswer = null;
+    setTimeout(()=>acceptIncomingCall(), 50);
+  }
+}
+
+async function c8NativeSetup(){
+  const C8 = c8NativePlugin();
+  if(!C8) return;
+  if(!c8NativeListenersOn){
+    c8NativeListenersOn = true;
+    try{
+      C8.addListener('token', d => c8NativeSaveToken(d && d.token));
+      C8.addListener('callAction', d => c8NativeHandleAction(d));
+    }catch(e){}
+  }
+  try{
+    const r = await C8.setup();               // povolí notifikácie + vráti token
+    await c8NativeSaveToken(r && r.token);
+    // Android 14+: bez tohto povolenia hovor nezazvoní na celú obrazovku
+    if(r && r.fullScreen === false){
+      let asked = null; try{ asked = localStorage.getItem('c8_fs_asked'); }catch(e){}
+      if(!asked){
+        try{ localStorage.setItem('c8_fs_asked', '1'); }catch(e){}
+        if(confirm('Aby ti Connect8 zvonil aj pri zamknutom telefóne, povoľ „celoobrazovkové upozornenia“. Otvoriť nastavenia?')){
+          C8.openFullScreenSettings().catch(()=>{});
+        }
+      }
+    }
+  }catch(e){ console.warn('Connect8 natívne: setup zlyhal', e); }
+  // apka bola spustená cez "Prijať" / klik na správu
+  try{ c8NativeHandleAction(await C8.getPendingCall()); }catch(e){}
 }
 
 let storageMode = "offline"; // "offline" | "online"
@@ -5040,7 +5153,11 @@ function doLogout(){
   stopNewsTTS();
   stopFeedAutoScroll();
   pauseAllVideoSectionMedia(); // odhlásili sme sa - akékoľvek video na pozadí sa musí zastaviť
-  if(FIREBASE_CONFIGURED && auth) auth.signOut();
+  if(FIREBASE_CONFIGURED && auth){
+    // natívna apka: najprv odhlás telefón zo zvonenia, potom sa odhlás
+    if(C8_NATIVE) c8NativeRemoveToken().finally(()=>auth.signOut());
+    else auth.signOut();
+  }
   currentUser = null;
   currentUserIsAdmin = false;
   document.getElementById('app').style.display = 'none';
@@ -14680,6 +14797,7 @@ function showIncomingCall(callId, data){
   applyProfileAvatar(document.getElementById('incoming-call-avatar'), currentCallPeer);
   document.getElementById('incoming-call-modal').classList.add('show');
   startRingtone();
+  if(C8_NATIVE) c8NativeOnIncoming(callId); // natívna apka: zastav systémové zvonenie, príp. hneď prijmi
 
   // ak druhá strana zavesí skôr než stihneme zdvihnúť
   callDocUnsub = callDocRef(callId).onSnapshot(doc=>{
