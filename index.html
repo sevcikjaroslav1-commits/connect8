@@ -2374,6 +2374,28 @@
   #auth-screen #p-fan5 img.c8hc-m{ display:block; object-fit:cover; object-position:top center; }
 }
 </style>
+<style id="c8-feed-fullbleed">
+/* PLOCHA na mobile ako Facebook/Instagram: príspevky aj obrázky, videá a
+   články cez celú šírku obrazovky (bez bočných medzier a zaoblení). */
+@media (max-width:640px){
+  #view-feed .post{
+    margin-left:-16px !important;margin-right:-16px !important;
+    border-radius:0 !important;border-left:0 !important;border-right:0 !important;
+  }
+  #view-feed .post .post-video-wrap,
+  #view-feed .post .post-youtube-embed,
+  #view-feed .post .post-img-grid,
+  #view-feed .post .link-card-media{
+    margin-left:-16px !important;margin-right:-16px !important;
+    width:auto !important;max-width:none !important;
+    border-radius:0 !important;border-left:0 !important;border-right:0 !important;
+  }
+  #view-feed .post .post-video,
+  #view-feed .post .post-youtube-embed iframe,
+  #view-feed .post .link-card-media img,
+  #view-feed .post .link-card-img{border-radius:0 !important;}
+}
+</style>
 <style id="c8-onefs">
 @media(min-width:1520px){ #app .c8h.c8-one .mode-dock button{font-size:var(--c8-onefs,12.5px)!important;} #app .c8h.c8-one .mode-dock .ml{white-space:nowrap;} }
 </style>
