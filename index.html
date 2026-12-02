@@ -6798,7 +6798,11 @@ function renderProfile(){
       callAudioBtn.style.display = 'none';
       callVideoBtn.style.display = 'none';
     } else {
-      if(offNote) offNote.style.display = (profileUser.uid && c8CanCall(profileUser.uid)) ? 'none' : 'block';
+      if(offNote){
+        const isOn = profileUser.uid && isUserOnline(profileUser.uid);
+        offNote.style.display = isOn ? 'none' : 'block';
+        if(!isOn && profileUser.uid) offNote.textContent = c8OfflineNoteText(profileUser.uid);
+      }
       const online = profileUser.uid ? c8CanCall(profileUser.uid) : false;
       callAudioBtn.style.display = 'flex';
       callVideoBtn.style.display = 'flex';
@@ -10828,6 +10832,9 @@ async function c8LoadNativeCallable(force){
   }catch(e){ console.warn('Connect8: zoznam natívnych apiek', e); }
 }
 setInterval(()=>c8LoadNativeCallable(false), 60 * 1000);
+function c8OfflineNoteText(uid){
+  return c8NativeCallable.has(uid) ? t('Používateľ je offline – zavolaj mu') : t('Používateľ je offline – môžeš mu napísať správu');
+}
 // dá sa mu zavolať? (online / Nedávno / má natívnu apku)
 function c8CanCall(uid){
   return isUserOnline(uid) || c8NativeCallable.has(uid);
@@ -10849,7 +10856,11 @@ function updateStatusDots(){
       pa.disabled = !on; pv.disabled = !on;
       pa.title = on ? t('Zavolať') : t('Používateľ je offline');
       pv.title = on ? t('Videohovor') : t('Používateľ je offline');
-      if(pn) pn.style.display = on ? 'none' : 'block';
+      if(pn){
+        const isOn = isUserOnline(vpu.uid);
+        pn.style.display = isOn ? 'none' : 'block';
+        if(!isOn) pn.textContent = c8OfflineNoteText(vpu.uid);
+      }
     }
   }catch(e){}
   document.querySelectorAll('[id^="status-dot-"]').forEach(dot=>{
@@ -18285,6 +18296,13 @@ const UI_DICT_IT = {
   add(UI_DICT_AT, {"Video": "Video", "Správa": "Nachricht", "Používateľ je offline – môžeš mu napísať správu": "Nutzer ist offline – du kannst ihm eine Nachricht schreiben"});
   add(UI_DICT_DE, {"Video": "Video", "Správa": "Nachricht", "Používateľ je offline – môžeš mu napísať správu": "Nutzer ist offline – du kannst ihm eine Nachricht schreiben"});
   add(UI_DICT_IT, {"Video": "Video", "Správa": "Messaggio", "Používateľ je offline – môžeš mu napísať správu": "L'utente è offline – puoi inviargli un messaggio"});
+  add(UI_DICT_EN, {"Používateľ je offline – zavolaj mu": "User is offline – give them a call"});
+  add(UI_DICT_CZ, {"Používateľ je offline – zavolaj mu": "Uživatel je offline – zavolej mu"});
+  add(UI_DICT_PL, {"Používateľ je offline – zavolaj mu": "Użytkownik jest offline – zadzwoń do niego"});
+  add(UI_DICT_HU, {"Používateľ je offline – zavolaj mu": "A felhasználó offline – hívd fel"});
+  add(UI_DICT_AT, {"Používateľ je offline – zavolaj mu": "Benutzer ist offline – ruf ihn an"});
+  add(UI_DICT_DE, {"Používateľ je offline – zavolaj mu": "Benutzer ist offline – ruf ihn an"});
+  add(UI_DICT_IT, {"Používateľ je offline – zavolaj mu": "L'utente è offline – chiamalo"});
   add(UI_DICT_EN, {"📍 Ukázať moju polohu": "📍 Show my location", "ťa vidí": "can see you", "Prestať": "Stop", "ti ukazuje svoju polohu": "is showing you their location", "ti ukazuje svoju polohu naživo": "is showing you their live location", "Ukázať všetkých na mape": "Show everyone on the map"});
   add(UI_DICT_CZ, {"📍 Ukázať moju polohu": "📍 Ukázat moji polohu", "ťa vidí": "tě vidí", "Prestať": "Přestat", "ti ukazuje svoju polohu": "ti ukazuje svou polohu", "ti ukazuje svoju polohu naživo": "ti ukazuje svou polohu naživo", "Ukázať všetkých na mape": "Ukázat všechny na mapě"});
   add(UI_DICT_PL, {"📍 Ukázať moju polohu": "📍 Pokaż moją lokalizację", "ťa vidí": "cię widzi", "Prestať": "Przestań", "ti ukazuje svoju polohu": "pokazuje ci swoją lokalizację", "ti ukazuje svoju polohu naživo": "pokazuje ci swoją lokalizację na żywo", "Ukázať všetkých na mape": "Pokaż wszystkich na mapie"});
