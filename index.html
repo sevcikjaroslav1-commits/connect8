@@ -4663,6 +4663,16 @@ async function c8NativeSetup(){
   try{
     const r = await C8.setup();               // povolí notifikácie + vráti token
     await c8NativeSaveToken(r && r.token);
+    // kontrola do výpisu Workera: dostal tento telefón token? (len koniec tokenu, nič osobné)
+    try{
+      const tk = r && r.token ? String(r.token) : '';
+      fetch(CALL_PUSH_WORKER_URL.replace('/notify-call', '/native-ack'), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'setup', callId: '',
+          result: (tk ? 'token …' + tk.slice(-8) : 'BEZ TOKENU ' + ((r && r.error) || '')) +
+                  ' | notifikácie: ' + (r && r.notifications) + ' | celá obrazovka: ' + (r && r.fullScreen) })
+      }).catch(()=>{});
+    }catch(_){}
     // Android 14+: bez tohto povolenia hovor nezazvoní na celú obrazovku
     if(r && r.fullScreen === false){
       let asked = null; try{ asked = localStorage.getItem('c8_fs_asked'); }catch(e){}
