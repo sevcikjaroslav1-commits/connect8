@@ -4668,7 +4668,15 @@ async function c8KeepAliveInit(){
 // Volá showIncomingCall – web hovor zobrazil, natívne zvonenie už netreba
 function c8NativeOnIncoming(callId){
   const C8 = c8NativePlugin();
-  if(C8) C8.stopRinging().catch(()=>{});
+  if(C8){
+    if(typeof C8.ringIncoming === 'function'){
+      // novšia apka: ak je telefón zamknutý / apka na pozadí, zazvoní natívne aj bez Google
+      C8.ringIncoming({ callId, caller: (currentCallPeer && currentCallPeer.name) || 'Connect8',
+                        video: currentCallType === 'video' }).catch(()=>{});
+    } else {
+      C8.stopRinging().catch(()=>{});
+    }
+  }
   if(c8NativePendingAnswer && c8NativePendingAnswer === callId){
     c8NativePendingAnswer = null;
     setTimeout(()=>acceptIncomingCall(), 50);
@@ -15007,6 +15015,8 @@ function showIncomingCall(callId, data){
 function dismissIncomingCallUI(){
   document.getElementById('incoming-call-modal').classList.remove('show');
   stopRingtone();
+  // natívna apka: hovor skončil / odmietnutý → zastav aj natívne zvonenie
+  try{ if(C8_NATIVE){ const _c8 = c8NativePlugin(); if(_c8) _c8.stopRinging().catch(()=>{}); } }catch(_){}
   if(callDocUnsub){ callDocUnsub(); callDocUnsub = null; }
   if(!pc){ currentCallDocId = null; currentCallPeer = null; currentCallRole = null; }
 }
