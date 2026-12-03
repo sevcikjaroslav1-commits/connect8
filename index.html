@@ -4644,6 +4644,17 @@ async function c8NativeHandleAction(d){
   }
 }
 
+// kontrolný záznam do výpisu Workera (len natívna apka, nič osobné)
+function c8NativeDiag(text, callId){
+  if(typeof C8_NATIVE === 'undefined' || !C8_NATIVE) return;
+  try{
+    fetch(CALL_PUSH_WORKER_URL.replace('/notify-call', '/native-ack'), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: 'webdiag', callId: callId || '', result: String(text).slice(0, 180) })
+    }).catch(()=>{});
+  }catch(_){}
+}
+
 // "Aktívne hovory pri vypnutej obrazovke" – prepínač v menu (len natívna apka)
 function c8KeepAlivePaint(on){
   const b = document.getElementById('c8ka-menu-btn'); if(!b) return;
@@ -14981,8 +14992,18 @@ function listenForIncomingCalls(){
     .where('status', '==', 'ringing')
     .onSnapshot(qs=>{
       qs.docChanges().forEach(change=>{
-        if(change.type === 'added' && !currentCallDocId){
+        if(change.type !== 'added') return;
+        if(!currentCallDocId){
           showIncomingCall(change.doc.id, change.doc.data());
+        } else if(!pc && currentCallRole === 'callee' && currentCallDocId !== change.doc.id){
+          // zostal "visieť" starý, už nezvoniaci prichádzajúci hovor (napr. telefón bol
+          // uspaný a správa o jeho skončení ešte nedorazila) → nový hovor ho nahradí
+          try{ c8NativeDiag('nový hovor nahradil starý (' + currentCallDocId + ')', change.doc.id); }catch(_){}
+          dismissIncomingCallUI();
+          currentCallDocId = null; currentCallPeer = null; currentCallRole = null;
+          showIncomingCall(change.doc.id, change.doc.data());
+        } else {
+          try{ c8NativeDiag('hovor ignorovaný – obsadené (' + currentCallDocId + ', pc: ' + !!pc + ')', change.doc.id); }catch(_){}
         }
       });
     }, e=>console.error('Hovory: chyba pri sledovaní prichádzajúcich hovorov', e));
