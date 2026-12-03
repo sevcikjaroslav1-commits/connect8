@@ -15199,6 +15199,8 @@ function toggleCallCamera(){
 }
 
 async function endCall(remoteEnded){
+  // natívna apka: hovor skončil → apka sa už nezobrazuje cez zamknutú obrazovku
+  try{ if(typeof C8_NATIVE !== 'undefined' && C8_NATIVE){ const _c8 = c8NativePlugin(); if(_c8 && _c8.callEnded) _c8.callEnded().catch(()=>{}); } }catch(_){}
   stopRingtone();
   const callId = currentCallDocId;
   if(callId && !remoteEnded){
