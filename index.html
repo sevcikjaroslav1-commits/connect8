@@ -1906,6 +1906,9 @@
 .c8h-mi{width:100%;display:flex;align-items:center;gap:10px;padding:10px 8px;border-radius:10px;background:transparent;font-size:14.5px;font-weight:600;color:var(--text);text-align:left;}
 .c8h-mi:hover{background:var(--bg);}
 .c8h-mic{width:22px;text-align:center;font-size:16px;}
+.c8ka-sw{position:relative;width:42px;height:24px;border-radius:12px;background:#C3C6CF;flex-shrink:0;transition:background .2s;margin-top:2px}
+.c8ka-sw i{position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:left .2s;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.c8ka-sw.on{background:#1D9E75}.c8ka-sw.on i{left:21px}
 .c8h-mflag{margin-left:auto;display:flex;}
 .c8h-mflag svg{width:22px;height:15px;border-radius:2px;box-shadow:0 0 0 1px rgba(0,0,0,.1);}
 .c8h-msep{height:1px;background:var(--line);margin:4px 0;}
@@ -3381,6 +3384,7 @@ body.c8v-full #view-video .video-comments-modal{position:fixed;}
           </div>
           <button class="c8h-mi" onclick="c8CloseUserMenu();c8OpenStats()"><span class="c8h-mic"><svg viewBox="0 0 24 24" width="20" height="20" style="display:block"><rect x="3" y="12" width="4" height="9" rx="1.2" fill="#38BDF8"/><rect x="10" y="7" width="4" height="14" rx="1.2" fill="#3B82F6"/><rect x="17" y="3" width="4" height="18" rx="1.2" fill="#6366F1"/></svg></span><span>Štatistiky</span></button>
           <button class="c8h-mi" onclick="c8CloseUserMenu();c8OpenSettings()"><span class="c8h-mic">⚙️</span><span>Nastavenia</span></button>
+          <button class="c8h-mi" id="c8ka-menu-btn" style="display:none;align-items:flex-start" onclick="c8KeepAliveToggle()"><span class="c8h-mic" style="margin-top:1px"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#1D9E75" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block"><path d="M5 4h4l2 5l-2.5 1.5a11 11 0 0 0 5 5l1.5 -2.5l5 2v4a2 2 0 0 1 -2 2a16 16 0 0 1 -15 -15a2 2 0 0 1 2 -2"/><path d="M15 7a2 2 0 0 1 2 2"/><path d="M15 3a6 6 0 0 1 6 6"/></svg></span><span style="flex:1;min-width:0;line-height:1.3">Aktívne hovory pri vyp. obrazovke<small id="c8ka-sub" style="display:block;font-size:12px;font-weight:400;color:var(--text-dim);margin-top:2px">Vypnuté</small></span><span class="c8ka-sw" id="c8ka-sw"><i></i></span></button>
           <button class="c8h-mi" id="c8mod-menu-btn" style="display:none" onclick="c8CloseUserMenu();c8modOpenPanel()"><span class="c8h-mic">🛡️</span><span>Moderácia</span><span class="c8mod-mcount" id="c8mod-mcount"></span></button>
           <button class="c8h-mi" onclick="c8CloseUserMenu();c8OpenSettings(true)"><span class="c8h-mic">🌐</span><span>Jazyk</span><span class="c8h-mflag" id="c8h-menu-flag"></span></button>
           <div class="c8h-msep"></div>
@@ -4640,6 +4644,27 @@ async function c8NativeHandleAction(d){
   }
 }
 
+// "Aktívne hovory pri vypnutej obrazovke" – prepínač v menu (len natívna apka)
+function c8KeepAlivePaint(on){
+  const b = document.getElementById('c8ka-menu-btn'); if(!b) return;
+  b.style.display = 'flex';
+  const sw = document.getElementById('c8ka-sw'); if(sw) sw.classList.toggle('on', !!on);
+  const sub = document.getElementById('c8ka-sub');
+  if(sub) sub.textContent = on ? t('Zapnuté – zazvoní vždy') : t('Vypnuté');
+}
+async function c8KeepAliveToggle(){
+  const C8 = c8NativePlugin(); if(!C8) return;
+  try{
+    const cur = await C8.getKeepAlive();
+    const r = await C8.setKeepAlive({ value: !(cur && cur.value) });
+    c8KeepAlivePaint(r && r.value);
+  }catch(e){}
+}
+async function c8KeepAliveInit(){
+  const C8 = c8NativePlugin(); if(!C8 || !C8.getKeepAlive) return;
+  try{ const r = await C8.getKeepAlive(); c8KeepAlivePaint(r && r.value); }catch(e){}
+}
+
 // Volá showIncomingCall – web hovor zobrazil, natívne zvonenie už netreba
 function c8NativeOnIncoming(callId){
   const C8 = c8NativePlugin();
@@ -4684,6 +4709,7 @@ async function c8NativeSetup(){
       }
     }
   }catch(e){ console.warn('Connect8 natívne: setup zlyhal', e); }
+  c8KeepAliveInit(); // prepínač "Aktívne hovory pri vyp. obrazovke" v menu
   // apka bola spustená cez "Prijať" / klik na správu
   try{ c8NativeHandleAction(await C8.getPendingCall()); }catch(e){}
 }
@@ -18413,6 +18439,13 @@ const UI_DICT_IT = {
   add(UI_DICT_AT, {"Video": "Video", "Správa": "Nachricht", "Používateľ je offline – môžeš mu napísať správu": "Nutzer ist offline – du kannst ihm eine Nachricht schreiben"});
   add(UI_DICT_DE, {"Video": "Video", "Správa": "Nachricht", "Používateľ je offline – môžeš mu napísať správu": "Nutzer ist offline – du kannst ihm eine Nachricht schreiben"});
   add(UI_DICT_IT, {"Video": "Video", "Správa": "Messaggio", "Používateľ je offline – môžeš mu napísať správu": "L'utente è offline – puoi inviargli un messaggio"});
+  add(UI_DICT_EN, {"Aktívne hovory pri vyp. obrazovke": "Active calls with screen off", "Zapnuté – zazvoní vždy": "On – always rings", "Vypnuté": "Off"});
+  add(UI_DICT_CZ, {"Aktívne hovory pri vyp. obrazovke": "Aktivní hovory při vyp. obrazovce", "Zapnuté – zazvoní vždy": "Zapnuto – zazvoní vždy", "Vypnuté": "Vypnuto"});
+  add(UI_DICT_PL, {"Aktívne hovory pri vyp. obrazovke": "Aktywne połączenia przy wył. ekranie", "Zapnuté – zazvoní vždy": "Włączone – zawsze zadzwoni", "Vypnuté": "Wyłączone"});
+  add(UI_DICT_HU, {"Aktívne hovory pri vyp. obrazovke": "Aktív hívások kikapcsolt képernyőnél", "Zapnuté – zazvoní vždy": "Bekapcsolva – mindig csörög", "Vypnuté": "Kikapcsolva"});
+  add(UI_DICT_DE, {"Aktívne hovory pri vyp. obrazovke": "Aktive Anrufe bei ausgeschaltetem Bildschirm", "Zapnuté – zazvoní vždy": "An – klingelt immer", "Vypnuté": "Aus"});
+  add(UI_DICT_AT, {"Aktívne hovory pri vyp. obrazovke": "Aktive Anrufe bei ausgeschaltetem Bildschirm", "Zapnuté – zazvoní vždy": "An – klingelt immer", "Vypnuté": "Aus"});
+  add(UI_DICT_IT, {"Aktívne hovory pri vyp. obrazovke": "Chiamate attive a schermo spento", "Zapnuté – zazvoní vždy": "Attivo – squilla sempre", "Vypnuté": "Disattivato"});
   add(UI_DICT_EN, {"Používateľ je offline – zavolaj mu": "User is offline – give them a call"});
   add(UI_DICT_CZ, {"Používateľ je offline – zavolaj mu": "Uživatel je offline – zavolej mu"});
   add(UI_DICT_PL, {"Používateľ je offline – zavolaj mu": "Użytkownik jest offline – zadzwoń do niego"});
