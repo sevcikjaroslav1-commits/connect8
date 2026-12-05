@@ -2274,6 +2274,14 @@
   .profile-offline-note{font-size:11.5px;color:var(--text-dim);text-align:center;margin-top:8px;}
   .profile-actions .profile-block-row{display:flex;gap:6px;margin-top:10px;}
   .profile-actions .profile-block-row .block-btn,.profile-actions .profile-block-row .report-btn{flex:1;text-align:center;margin:0;}
+  /* BAN – len pre správcu */
+  .c8-admin-ban{margin-top:12px;padding-top:10px;border-top:1px dashed rgba(230,57,70,.45);}
+  .c8-admin-ban-lbl{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:#E63946;text-align:center;margin-bottom:6px;font-weight:700;}
+  .c8-admin-ban-btn{width:100%;padding:10px 12px;border-radius:12px;border:none;background:#C1121F;color:#fff;font-weight:800;font-size:14px;cursor:pointer;box-shadow:0 4px 12px rgba(193,18,31,.3);}
+  .c8-admin-ban-btn:hover{background:#A00F1A;}
+  .c8-admin-ban-btn.is-banned{background:transparent;color:#C1121F;border:2px solid #C1121F;box-shadow:none;}
+  .c8-admin-ban-btn:disabled{opacity:.6;cursor:wait;}
+  .c8-admin-ban-info{font-size:11.5px;color:var(--text-dim);text-align:center;margin-top:6px;}
 
   /* ---------- PRIATELIA 38px / POUŽÍVATELIA 36px: tlačidlá hovoru ---------- */
   /* väčšie tlačidlá potrebujú širšiu kartu, aby sa 3 zmestili vedľa seba */
@@ -3915,6 +3923,11 @@ body.c8v-full #view-video .video-comments-modal{position:fixed;}
                 <button class="block-btn" id="profile-block-btn" onclick="toggleBlockFromProfile()" style="display:none;">🚫 Zablokovať</button>
                 <button class="report-btn" id="profile-report-btn" onclick="reportUserFromProfile()" style="display:none;">🚩 Nahlásiť</button>
               </div>
+              <div class="c8-admin-ban" id="c8-admin-ban" style="display:none;">
+                <div class="c8-admin-ban-lbl">🛡️ Len pre správcu</div>
+                <button class="c8-admin-ban-btn" id="c8-admin-ban-btn" onclick="c8AdminBanToggle()">🔨 BAN – zakázať účet natrvalo</button>
+                <div class="c8-admin-ban-info" id="c8-admin-ban-info"></div>
+              </div>
             </div>
           </div>
 
@@ -5217,7 +5230,8 @@ function mapAuthError(e){
     'auth/invalid-credential':'Nesprávny e-mail alebo heslo.',
     'auth/email-already-in-use':'Tento e-mail už je registrovaný.',
     'auth/weak-password':'Heslo je príliš slabé (min. 6 znakov).',
-    'auth/network-request-failed':'Chyba siete — skontroluj pripojenie.'
+    'auth/network-request-failed':'Chyba siete — skontroluj pripojenie.',
+    'auth/user-disabled':'Tento účet bol zablokovaný správcom (BAN). Prihlásenie nie je možné.'
   };
   return map[e.code] || ("Chyba: " + (e.message || e));
 }
@@ -5233,6 +5247,7 @@ async function doLogin(){
   if(authBusy) return;
   authBusy = true;
   try{
+    if(C8_NATIVE && await c8DeviceBanned()){ err.textContent = C8_DEVICE_BAN_MSG; return; }
     await auth.signInWithEmailAndPassword(email, pass);
     // ---- ďalej preberá onAuthStateChanged nižšie (zavolá enterApp) ----
   }catch(e){
@@ -5253,6 +5268,7 @@ async function doRegister(){
   if(authBusy) return;
   authBusy = true;
   try{
+    if(C8_NATIVE && await c8DeviceBanned()){ err.textContent = C8_DEVICE_BAN_MSG; return; }
     const cred = await auth.createUserWithEmailAndPassword(email, pass);
     await cred.user.updateProfile({displayName:name});
     await db.collection('profiles').doc(cred.user.uid).set({
@@ -5264,6 +5280,8 @@ async function doRegister(){
     // na onAuthStateChanged nižšie — ten by sa mohol spustiť skôr, než sa
     // meno stihne zapísať do databázy, a použil by dočasne e-mail.
     currentUser = { uid: cred.user.uid, email, name, showLastOnline: false };
+    if(C8_NATIVE) c8DeviceRemember(cred.user.uid);
+    c8StartBanWatch(cred.user.uid);
     allUsersCache = null; // nový používateľ - nech sa nabudúce znova načíta zoznam pre vyhľadávanie
     clearAuthForms(); // po registrácii vymažeme vyplnené údaje z formulára
     await loadState(); // istota, že posty/produkty/videá sú načítané pred zobrazením appky
@@ -6775,6 +6793,133 @@ function toggleBlockFromProfile(){
   toggleBlock(uid);
 }
 
+// ============================================================
+// BAN – len SPRÁVCA (isAdmin). Účet sa vypne vo Firebase Authentication
+// cez Worker /admin-ban → zabanovaný sa už nikdy neprihlási.
+// ============================================================
+const C8_ADMIN_BAN_URL = CALL_PUSH_WORKER_URL.replace(/\/notify-call$/, '/admin-ban');
+let c8AdminBanState = { uid:null, banned:false };
+
+// ---- BAN na ZARIADENIE (len natívna Android apka) ----
+const C8_DEVICE_CHECK_URL = CALL_PUSH_WORKER_URL.replace(/\/notify-call$/, '/device-check');
+let c8DeviceHashCache;
+async function c8DeviceHash(){
+  if(c8DeviceHashCache !== undefined) return c8DeviceHashCache;
+  c8DeviceHashCache = null;
+  try{
+    const pl = c8NativePlugin();
+    if(!pl || typeof pl.getDeviceId !== 'function') return null;
+    const r = await pl.getDeviceId();
+    const id = r && r.value;
+    if(!id) return null;
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('c8dev:' + id));
+    c8DeviceHashCache = Array.from(new Uint8Array(buf)).map(b=>b.toString(16).padStart(2,'0')).join('');
+  }catch(e){ c8DeviceHashCache = null; }
+  return c8DeviceHashCache;
+}
+async function c8DeviceBanned(){
+  const h = await c8DeviceHash();
+  if(!h) return false;
+  try{
+    const r = await fetch(C8_DEVICE_CHECK_URL + '?d=' + h);
+    const j = await r.json();
+    return j && j.banned === true;
+  }catch(e){ return false; }
+}
+async function c8DeviceRemember(uid){
+  const h = await c8DeviceHash();
+  if(!h || !uid || !db) return;
+  try{ await db.collection('profiles').doc(uid).set({ deviceIds: firebase.firestore.FieldValue.arrayUnion(h) }, { merge:true }); }catch(e){}
+}
+const C8_DEVICE_BAN_MSG = 'Toto zariadenie má BAN od správcu Connect8. Prihlásenie ani registrácia nie sú možné.';
+
+function c8AdminBanRender(user){
+  const box = document.getElementById('c8-admin-ban');
+  if(!box) return;
+  if(!currentUserIsAdmin || !user || !user.uid || user.uid === 'c8bot' || (currentUser && user.uid === currentUser.uid)){
+    box.style.display = 'none'; return;
+  }
+  box.style.display = '';
+  const btn = document.getElementById('c8-admin-ban-btn');
+  const info = document.getElementById('c8-admin-ban-info');
+  if(c8AdminBanState.uid !== user.uid){
+    c8AdminBanState = { uid:user.uid, banned:false };
+    c8AdminBanPaint(false, '');
+    btn.disabled = true;
+    db.collection('profiles').doc(user.uid).get().then(d=>{
+      if(c8AdminBanState.uid !== user.uid) return;
+      const data = d.exists ? d.data() : {};
+      if(data.isAdmin === true){ box.style.display = 'none'; return; }
+      c8AdminBanState.banned = data.adminBanned === true;
+      c8AdminBanPaint(c8AdminBanState.banned, data.adminBanReason || '', data.adminBannedAt);
+    }).catch(()=>{}).finally(()=>{ btn.disabled = false; });
+  }
+  if(info && !btn.disabled) { /* stav už je vykreslený */ }
+}
+
+function c8AdminBanPaint(banned, reason, at){
+  const btn = document.getElementById('c8-admin-ban-btn');
+  const info = document.getElementById('c8-admin-ban-info');
+  if(!btn) return;
+  btn.classList.toggle('is-banned', banned);
+  btn.textContent = banned ? '↩️ Zrušiť BAN (účet je zakázaný)' : '🔨 BAN – zakázať účet natrvalo';
+  if(info){
+    if(banned){
+      const when = at ? new Date(Number(at)).toLocaleString('sk-SK') : '';
+      info.textContent = '⛔ Zabanovaný' + (when ? ' ' + when : '') + (reason ? ' · Dôvod: ' + reason : '');
+    } else info.textContent = 'Po BANe sa používateľ už nikdy neprihlási.';
+  }
+}
+
+async function c8AdminBanToggle(){
+  if(!currentUserIsAdmin || !viewedProfileUser || !viewedProfileUser.uid || !currentUser) return;
+  const uid = viewedProfileUser.uid;
+  const name = viewedProfileUser.name || '';
+  const ban = !c8AdminBanState.banned;
+  let reason = '';
+  if(ban){
+    reason = prompt(`Dať BAN používateľovi ${name}?\n\nÚčet sa natrvalo zakáže a už sa nikdy neprihlási.\n\nDôvod (nepovinné):`, '');
+    if(reason === null) return; // Zrušiť
+    if(!confirm(`Naozaj dať BAN používateľovi ${name}?`)) return;
+  } else {
+    if(!confirm(`Zrušiť BAN používateľovi ${name}? Znova sa bude môcť prihlásiť.`)) return;
+  }
+  const btn = document.getElementById('c8-admin-ban-btn');
+  if(btn) btn.disabled = true;
+  try{
+    const idToken = await auth.currentUser.getIdToken();
+    const r = await fetch(C8_ADMIN_BAN_URL, {
+      method:'POST',
+      headers:{ 'Content-Type':'application/json', 'Authorization':'Bearer ' + idToken },
+      body: JSON.stringify({ uid, ban, reason: String(reason||'').trim() })
+    });
+    const j = await r.json().catch(()=>({}));
+    if(!r.ok || !j.ok) throw new Error(j.error || ('HTTP ' + r.status));
+    c8AdminBanState = { uid, banned: ban };
+    c8AdminBanPaint(ban, String(reason||'').trim(), ban ? Date.now() : null);
+    alert(ban ? `✅ ${name} dostal BAN. Už sa neprihlási.` : `✅ BAN pre ${name} bol zrušený.`);
+  }catch(e){
+    alert('BAN sa nepodaril: ' + (e.message || e));
+  }finally{
+    if(btn) btn.disabled = false;
+  }
+}
+
+// Zabanovaného hneď odhlási (sleduje vlastný profil).
+let c8BanWatchUnsub = null;
+function c8StartBanWatch(uid){
+  if(c8BanWatchUnsub){ try{ c8BanWatchUnsub(); }catch(e){} c8BanWatchUnsub = null; }
+  if(!uid || !db) return;
+  c8BanWatchUnsub = db.collection('profiles').doc(uid).onSnapshot(d=>{
+    const data = d.exists ? d.data() : null;
+    if(data && data.adminBanned === true && data.isAdmin !== true && auth.currentUser && auth.currentUser.uid === uid){
+      if(c8BanWatchUnsub){ try{ c8BanWatchUnsub(); }catch(e){} c8BanWatchUnsub = null; }
+      alert(typeof c8botTxt==='function' ? c8botTxt('banned') : 'Tvoj účet bol zablokovaný.');
+      auth.signOut().catch(()=>{});
+    }
+  }, ()=>{});
+}
+
 // Zistí, či MŇA zablokoval iný používateľ (číta jeho profil - kolekcia
 // "profiles" je čitateľná pre všetkých prihlásených, takže toto funguje
 // obojsmerne: aj keď ON zablokoval MŇA, ja si to viem overiť predtým,
@@ -6958,6 +7103,7 @@ function renderProfile(){
   }
   const reportBtn = document.getElementById('profile-report-btn');
   if(reportBtn) reportBtn.style.display = (isOwnProfile || !profileUser.uid) ? 'none' : 'inline-block';
+  c8AdminBanRender(isOwnProfile ? null : profileUser);
 
   const grid = document.getElementById('profile-photos-grid');
   // ŠETRENIE PAMÄTE (hlavne iPhone): v mriežke sa ukazujú malé náhľady a načítajú sa,
@@ -10786,12 +10932,20 @@ if(FIREBASE_CONFIGURED){
         if(prof.exists && prof.data().avatarPhoto) photoURL = prof.data().avatarPhoto;
         if(prof.exists) showLastOnline = !!prof.data().showLastOnline;
         if(prof.exists) currentUserIsAdmin = prof.data().isAdmin === true;
-        if(prof.exists && prof.data().modBanned === true && prof.data().isAdmin !== true){
+        if(prof.exists && (prof.data().modBanned === true || prof.data().adminBanned === true) && prof.data().isAdmin !== true){
           alert(typeof c8botTxt==='function' ? c8botTxt('banned') : 'Tvoj účet bol zablokovaný.');
           await auth.signOut();
           authReadyResolve();
           return;
         }
+        if(C8_NATIVE && prof.data && !(prof.exists && prof.data().isAdmin === true) && await c8DeviceBanned()){
+          alert(C8_DEVICE_BAN_MSG);
+          await auth.signOut();
+          authReadyResolve();
+          return;
+        }
+        c8StartBanWatch(user.uid);
+        if(C8_NATIVE) c8DeviceRemember(user.uid);
         // Staršie profily mali uložený e-mail viditeľný pre všetkých -> odstrániť
         if(prof.exists && 'email' in prof.data()){
           db.collection('profiles').doc(user.uid)
