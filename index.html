@@ -14164,7 +14164,9 @@ function renderVideos(){
         // Na iPhone (iOS) musí byť video stlmené už na úrovni HTML atribútu pre prvý
         // pokus o automatické spustenie; na Androide/desktope necháme pôvodné správanie.
         const mutedAttr = (isIOSDevice() || isMuted) ? 'muted' : '';
-        media = `<video id="media-${v.id}" data-src="${optimizeCloudinaryVideoUrl(v.url)}" ${mutedAttr} playsinline webkit-playsinline preload="none" ${c8vIsMobile() ? '' : 'controls'}></video>`;
+        // poster: náhľad z 1. sekundy (Cloudinary), inak priehľadný – Android WebView by inak ukázal veľký sivý ▶
+        const vPoster = c8FeedPoster(v.url) || 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+        media = `<video id="media-${v.id}" data-src="${optimizeCloudinaryVideoUrl(v.url)}" poster="${vPoster}" ${mutedAttr} playsinline webkit-playsinline preload="none" ${c8vIsMobile() ? '' : 'controls'}></video>`;
       }
     }
 
