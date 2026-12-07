@@ -23825,7 +23825,7 @@ function c8modAfterLogin(){
       try{ const u = new URL(location.href); u.searchParams.delete('robot'); history.replaceState(null, '', u.toString()); }catch(e){}
       setTimeout(c8botShow, 2500);
     }
-    else c8botMaybeShow();
+    // AI dozorca pracuje ďalej na pozadí, ale uvítací robotík sa už nikomu neukazuje
   });
   if(currentUserIsAdmin){
     c8modRefreshCount();
@@ -24842,7 +24842,7 @@ function c8botInfo(){
     w.id = 'c8st-edit';
     w.innerHTML = `<div class="c8st-ebox">
       <b style="font-size:17px">${escapeHtml(T('Nový príbeh'))}</b>
-      <video playsinline muted autoplay loop></video>
+      <video playsinline muted autoplay loop poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></video>
       <div class="c8st-trim" style="display:none">
         <div class="c8st-row"><span>${escapeHtml(T('Vyber úsek (max 60 s)'))}</span><span class="c8st-rng" style="color:#4F46E5"></span></div>
         <input type="range" min="0" value="0" step="1" aria-label="${escapeHtml(T('Začiatok úseku'))}">
@@ -25075,7 +25075,7 @@ function c8botInfo(){
     const el = document.createElement('div');
     el.id = 'c8st-viewer';
     el.innerHTML = `<div class="c8st-stage">
-      <video playsinline preload="auto"></video>
+      <video playsinline preload="auto" poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></video>
       <img class="c8st-img" alt="" style="display:none">
       <div class="c8st-msg"></div>
       <div class="c8st-shade-t"></div><div class="c8st-shade-b"></div>
@@ -25429,6 +25429,11 @@ function c8botInfo(){
       video.onloadedmetadata = ()=>{ try{ if(startAt) video.currentTime = startAt; }catch(_){} };
       video.onplaying = ()=>{ msg.textContent = ''; };
       video.onended = ()=> show(V.idx + 1);
+      // náhľad z prvej sekundy príbehu – Android by inak na chvíľu ukázal veľký sivý ▶
+      try{
+        const th = thumbOf(s);
+        video.poster = th ? th.replace(',w_300,', ',w_720,') : 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+      }catch(_){ video.poster = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'; }
       video.src = playUrl(s.videoUrl);
       video.muted = muteBtn.textContent === '🔇';
       video.play().catch(()=>{ video.muted = true; muteBtn.textContent = '🔇'; video.play().catch(()=>{}); });
