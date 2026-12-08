@@ -14179,7 +14179,7 @@ function renderVideos(){
       <button class="c8v-mute" id="mute-btn-${v.id}" onclick="toggleMute(${v.id})" aria-label="Zvuk">${isMuted?'🔇':'🔊'}</button>
       <div class="video-caption-wrap c8v-cap">
         <div class="c8v-who">
-          <span class="c8v-av" onclick="c8vOpenAuthor(${v.id})">${avatarHtml(v.name, getAuthorPhoto(v))}</span>
+          <span class="c8v-av" onclick="c8vOpenAuthor(${v.id})">${avatarHtml(v.name, getAuthorPhoto(v), v.authorId)}</span>
           <b onclick="c8vOpenAuthor(${v.id})">${escapeHtml(v.name)}</b>
           ${c8vFollowBtn(v.authorId)}
         </div>
@@ -14201,7 +14201,7 @@ function renderVideos(){
     div.innerHTML = `
       ${media}
       <div class="video-caption-wrap">
-        <div class="video-user">${avatarHtml(v.name, getAuthorPhoto(v))}${escapeHtml(v.name)}<span class="video-time" data-ts="${v.createdAt || v.id}" title="${formatFullDate(v.createdAt || v.id)}">${formatPostTime(v.createdAt || v.id)}</span><span class="video-views" id="views-${v.id}">👁 ${formatViewCount(v.views||0)}</span></div>
+        <div class="video-user">${avatarHtml(v.name, getAuthorPhoto(v), v.authorId)}${escapeHtml(v.name)}<span class="video-time" data-ts="${v.createdAt || v.id}" title="${formatFullDate(v.createdAt || v.id)}">${formatPostTime(v.createdAt || v.id)}</span><span class="video-views" id="views-${v.id}">👁 ${formatViewCount(v.views||0)}</span></div>
         <div class="video-caption">${escapeHtml(v.caption)}</div>
       </div>
       <div class="video-side">
@@ -14220,6 +14220,31 @@ function renderVideos(){
   bindVideoEndedListener(scroller);
   updateAutoScrollBtn();
   setupVideoObserver();
+  c8vFillAvatars(scroller);
+}
+
+// Fotky autorov vo Videách: kto ešte nie je v pamäti (profilesCache), toho profil
+// sa dočíta a gulička sa doplní fotkou (na Ploche to už fungovalo, tu chýbalo).
+const c8vAvatarAsked = new Set();
+function c8vFillAvatars(scroller){
+  if(!scroller || typeof db === 'undefined' || !db) return;
+  const uids = [...new Set((videos || []).map(v => v && v.authorId).filter(u => u && !(profilesCache[u] && profilesCache[u].photo) && !c8vAvatarAsked.has(u)))];
+  uids.forEach(uid => {
+    c8vAvatarAsked.add(uid);
+    db.collection('profiles').doc(uid).get().then(d => {
+      const x = d.exists ? d.data() : null;
+      const photo = x && (x.avatarPhoto || x.photoURL || x.photo);
+      if(!x) return;
+      cacheProfile(uid, x.name || (profilesCache[uid] && profilesCache[uid].name), photo || null);
+      if(!photo) return;
+      document.querySelectorAll('#video-scroller .avatar[data-c8st-uid="' + uid + '"]').forEach(el => {
+        el.textContent = '';
+        el.style.backgroundImage = 'url(' + photo + ')';
+        el.style.backgroundSize = 'cover';
+        el.style.backgroundPosition = 'center';
+      });
+    }).catch(() => {});
+  });
 }
 
 /* ---- Auto scroll (automatické prehratie ďalšieho videa po skončení) ---- */
