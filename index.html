@@ -1758,6 +1758,45 @@
     display:flex;align-items:center;justify-content:center;transition:.15s;user-select:none;touch-action:none;
   }
   .voice-record-btn.recording{background:#eb4d4d;color:#fff;transform:scale(1.12);}
+  /* ===== Nový spodný panel chatu (štýl Messenger) ===== */
+  .call-btn-video{color:#1877F2 !important;background:#E7F0FD !important;}
+  .chat-input-row.c8cc{gap:4px;padding:8px 8px 10px;align-items:flex-end;}
+  .chat-input-row.c8cc button.c8cc-ic{width:36px;height:40px;border-radius:50%;background:transparent;color:#5B4CFF;padding:0;}
+  .chat-input-row.c8cc button.c8cc-ic:hover{background:#EFEDFF;filter:none;}
+  .chat-input-row.c8cc button.c8cc-plus{width:34px;height:34px;margin:3px 2px;background:#5B4CFF;color:#fff;}
+  .chat-input-row.c8cc button.c8cc-plus svg{width:19px;height:19px;}
+  .chat-input-row.c8cc button.c8cc-plus:hover{background:#4a3be8;}
+  .chat-input-row.c8cc .c8cc-chev{display:none;}
+  .chat-input-row.c8cc.typing .c8cc-plus,.chat-input-row.c8cc.typing .c8cc-x{display:none;}
+  .chat-input-row.c8cc.typing .c8cc-chev{display:flex;}
+  .c8cc-field{flex:1;min-width:0;display:flex;align-items:flex-end;background:#F0F0F3;border:2px solid transparent;border-radius:22px;padding:0 4px 0 0;transition:border-color .15s;}
+  .c8cc-field:focus-within,.c8cc-field.emoji-on{border-color:#5B4CFF;background:#fff;}
+  .chat-input-row.c8cc .c8cc-field textarea{flex:1;border:0 !important;background:transparent !important;padding:10px 6px 10px 14px;min-height:40px;}
+  .chat-input-row.c8cc button.c8cc-smile{width:34px;height:36px;margin-bottom:2px;border-radius:50%;background:transparent;color:#5B4CFF;padding:0;}
+  .chat-input-row.c8cc button.c8cc-smile:hover{background:#EFEDFF;filter:none;}
+  .c8cc-smile .c8cc-i-keyb{display:none;}
+  .c8cc-field.emoji-on .c8cc-i-smile{display:none;}
+  .c8cc-field.emoji-on .c8cc-i-keyb{display:inline-flex;}
+  .chat-input-row.c8cc button.c8cc-big{width:46px;height:46px;border-radius:50%;background:#5B4CFF;color:#fff;box-shadow:0 0 0 3px #DCD8FF;margin:0 3px 0 4px;padding:0;user-select:none;touch-action:none;}
+  .chat-input-row.c8cc button.c8cc-big svg{width:24px;height:24px;}
+  .chat-input-row.c8cc button.c8cc-big.recording{background:#eb4d4d;box-shadow:0 0 0 4px #F7C1C1;transform:scale(1.12);}
+  .chat-input-row.c8cc .c8cc-send{display:none;}
+  .chat-input-row.c8cc.typing .c8cc-send{display:flex;}
+  .chat-input-row.c8cc.typing .c8cc-mic{display:none;}
+  .c8cc-emoji{display:none;border-top:1px solid var(--line);background:#fff;flex-shrink:0;}
+  .c8cc-emoji.open{display:block;}
+  .c8cc-quick{display:flex;justify-content:space-around;padding:8px 6px;border-bottom:1px solid var(--line);}
+  .c8cc-quick button{font-size:27px;background:none;border:0;padding:2px 4px;border-radius:12px;cursor:pointer;line-height:1.2;}
+  .c8cc-all{display:grid;grid-template-columns:repeat(8,1fr);gap:2px;padding:8px;max-height:170px;overflow-y:auto;}
+  .c8cc-all button{font-size:23px;background:none;border:0;padding:4px 0;border-radius:10px;cursor:pointer;line-height:1.2;}
+  .c8cc-quick button:active,.c8cc-all button:active{background:#EFEDFF;transform:scale(1.15);}
+  .c8cc-plusmenu{display:none;flex-direction:column;gap:2px;padding:6px;border-top:1px solid var(--line);background:#fff;flex-shrink:0;}
+  .c8cc-plusmenu.open{display:flex;}
+  .c8cc-plusmenu button{display:flex;align-items:center;gap:12px;background:none;border:0;padding:10px 12px;border-radius:12px;color:#5B4CFF;font:inherit;font-size:14.5px;font-weight:600;cursor:pointer;text-align:left;}
+  .c8cc-plusmenu button span{color:var(--text);}
+  .c8cc-plusmenu button:hover{background:#EFEDFF;}
+  body.dark .c8cc-field{background:#2a2d36;} body.dark .c8cc-field:focus-within,body.dark .c8cc-field.emoji-on{background:#1f2128;}
+  body.dark .c8cc-emoji,body.dark .c8cc-plusmenu{background:var(--surface);}
   .voice-record-bar{
     display:none;align-items:center;gap:8px;padding:8px 16px;border-top:1px solid var(--line);
     font-size:13px;color:var(--text-dim);flex-shrink:0;background:var(--bg);
@@ -4355,7 +4394,7 @@ body.c8v-full #view-video .video-comments-modal{position:fixed;}
         <div class="avatar" id="chat-header-avatar">?</div>
         <div class="chat-header-name" id="chat-header-name">Používateľ</div>
         <button class="call-btn call-btn-audio" onclick="startCall(currentChatUser, 'audio')" title="Zavolať"><svg viewBox="0 0 24 24" fill="currentColor" width="15" height="15"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg></button>
-        <button class="call-btn" onclick="startCall(currentChatUser, 'video')" title="Videohovor">🎥</button>
+        <button class="call-btn call-btn-video" onclick="startCall(currentChatUser, 'video')" title="Videohovor"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 10l4.55-2.28A1 1 0 0 1 21 8.62v6.76a1 1 0 0 1-1.45.9L15 14"/><rect x="3" y="6" width="12" height="12" rx="2"/></svg></button>
         <button class="chat-close-btn" onclick="c8mCloseAll()" title="Zavrieť">✕</button>
       </div>
       <div class="chat-messages" id="chat-messages"></div>
@@ -4364,15 +4403,28 @@ body.c8v-full #view-video .video-comments-modal{position:fixed;}
         <span id="voice-record-time">0:00</span>
         <span class="voice-record-hint">Posunutím nahor zrušíš</span>
       </div>
-      <div class="chat-input-row">
-        <button class="emoji-quick-btn" onclick="insertChatEmoji('😊')" title="Usmievavý smajlík">😊</button>
-        <button class="emoji-quick-btn" onclick="insertChatEmoji('😠')" title="Nahnevaný smajlík">😠</button>
-        <button class="emoji-quick-btn" onclick="insertChatEmoji('❤️')" title="Srdce">❤️</button>
-        <textarea id="chat-input" rows="1" placeholder="Napíš správu..." onkeydown="if(event.key==='Enter' && !event.shiftKey){event.preventDefault();sendChatMessage();}" oninput="autoGrowChatInput(this)"></textarea>
+      <div class="c8cc-emoji" id="c8cc-emoji">
+        <div class="c8cc-quick"><button type="button" onclick="c8ccEmoji('❤️')">❤️</button><button type="button" onclick="c8ccEmoji('👍')">👍</button><button type="button" onclick="c8ccEmoji('😂')">😂</button><button type="button" onclick="c8ccEmoji('😮')">😮</button><button type="button" onclick="c8ccEmoji('😢')">😢</button><button type="button" onclick="c8ccEmoji('😠')">😠</button></div>
+        <div class="c8cc-all"><button type="button" onclick="c8ccEmoji('😀')">😀</button><button type="button" onclick="c8ccEmoji('😃')">😃</button><button type="button" onclick="c8ccEmoji('😄')">😄</button><button type="button" onclick="c8ccEmoji('😁')">😁</button><button type="button" onclick="c8ccEmoji('😆')">😆</button><button type="button" onclick="c8ccEmoji('😅')">😅</button><button type="button" onclick="c8ccEmoji('🤣')">🤣</button><button type="button" onclick="c8ccEmoji('😊')">😊</button><button type="button" onclick="c8ccEmoji('😇')">😇</button><button type="button" onclick="c8ccEmoji('🙂')">🙂</button><button type="button" onclick="c8ccEmoji('😉')">😉</button><button type="button" onclick="c8ccEmoji('😍')">😍</button><button type="button" onclick="c8ccEmoji('🥰')">🥰</button><button type="button" onclick="c8ccEmoji('😘')">😘</button><button type="button" onclick="c8ccEmoji('😋')">😋</button><button type="button" onclick="c8ccEmoji('😜')">😜</button><button type="button" onclick="c8ccEmoji('🤪')">🤪</button><button type="button" onclick="c8ccEmoji('😎')">😎</button><button type="button" onclick="c8ccEmoji('🤩')">🤩</button><button type="button" onclick="c8ccEmoji('🥳')">🥳</button><button type="button" onclick="c8ccEmoji('😏')">😏</button><button type="button" onclick="c8ccEmoji('🤔')">🤔</button><button type="button" onclick="c8ccEmoji('🤗')">🤗</button><button type="button" onclick="c8ccEmoji('🤫')">🤫</button><button type="button" onclick="c8ccEmoji('😴')">😴</button><button type="button" onclick="c8ccEmoji('😌')">😌</button><button type="button" onclick="c8ccEmoji('😬')">😬</button><button type="button" onclick="c8ccEmoji('🙄')">🙄</button><button type="button" onclick="c8ccEmoji('😳')">😳</button><button type="button" onclick="c8ccEmoji('🥺')">🥺</button><button type="button" onclick="c8ccEmoji('😭')">😭</button><button type="button" onclick="c8ccEmoji('😤')">😤</button><button type="button" onclick="c8ccEmoji('😡')">😡</button><button type="button" onclick="c8ccEmoji('🤯')">🤯</button><button type="button" onclick="c8ccEmoji('😱')">😱</button><button type="button" onclick="c8ccEmoji('🤢')">🤢</button><button type="button" onclick="c8ccEmoji('👋')">👋</button><button type="button" onclick="c8ccEmoji('👌')">👌</button><button type="button" onclick="c8ccEmoji('✌️')">✌️</button><button type="button" onclick="c8ccEmoji('🤞')">🤞</button><button type="button" onclick="c8ccEmoji('👏')">👏</button><button type="button" onclick="c8ccEmoji('🙌')">🙌</button><button type="button" onclick="c8ccEmoji('🙏')">🙏</button><button type="button" onclick="c8ccEmoji('💪')">💪</button><button type="button" onclick="c8ccEmoji('🤝')">🤝</button><button type="button" onclick="c8ccEmoji('👀')">👀</button><button type="button" onclick="c8ccEmoji('💯')">💯</button><button type="button" onclick="c8ccEmoji('🔥')">🔥</button><button type="button" onclick="c8ccEmoji('✨')">✨</button><button type="button" onclick="c8ccEmoji('🎉')">🎉</button><button type="button" onclick="c8ccEmoji('🎁')">🎁</button><button type="button" onclick="c8ccEmoji('🌹')">🌹</button><button type="button" onclick="c8ccEmoji('🌞')">🌞</button><button type="button" onclick="c8ccEmoji('🌙')">🌙</button><button type="button" onclick="c8ccEmoji('⭐')">⭐</button><button type="button" onclick="c8ccEmoji('☕')">☕</button><button type="button" onclick="c8ccEmoji('🍺')">🍺</button><button type="button" onclick="c8ccEmoji('🍕')">🍕</button><button type="button" onclick="c8ccEmoji('⚽')">⚽</button><button type="button" onclick="c8ccEmoji('🚗')">🚗</button><button type="button" onclick="c8ccEmoji('✈️')">✈️</button><button type="button" onclick="c8ccEmoji('💔')">💔</button><button type="button" onclick="c8ccEmoji('💕')">💕</button><button type="button" onclick="c8ccEmoji('💙')">💙</button><button type="button" onclick="c8ccEmoji('💚')">💚</button><button type="button" onclick="c8ccEmoji('💜')">💜</button><button type="button" onclick="c8ccEmoji('🖤')">🖤</button><button type="button" onclick="c8ccEmoji('✅')">✅</button><button type="button" onclick="c8ccEmoji('❌')">❌</button></div>
+      </div>
+      <div class="c8cc-plusmenu" id="c8cc-plusmenu">
+        <button type="button" onclick="c8ccPlus(false);document.getElementById('chat-image-input').click()"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 16l-5-5L6 20"/></svg><span>Fotka z galérie</span></button>
+        <button type="button" onclick="c8ccPlus(false);document.getElementById('c8cc-camera-input').click()"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7h1a2 2 0 0 0 2-2a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1a2 2 0 0 0 2 2h1a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2"/><circle cx="12" cy="13" r="3"/></svg><span>Odfotiť</span></button>
+        <button type="button" onclick="c8ccPlus(false);c8ccToggleEmoji(true)"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9 10h.01M15 10h.01M9.5 15a3.5 3.5 0 0 0 5 0"/></svg><span>Smajlíky</span></button>
+      </div>
+      <div class="chat-input-row c8cc">
+        <button type="button" class="c8cc-ic c8cc-plus" onclick="c8ccPlus()" title="Viac" aria-label="Viac"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></button>
+        <button type="button" class="c8cc-ic c8cc-x" onclick="document.getElementById('c8cc-camera-input').click()" title="Odfotiť" aria-label="Odfotiť"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7h1a2 2 0 0 0 2-2a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1a2 2 0 0 0 2 2h1a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2"/><circle cx="12" cy="13" r="3"/></svg></button>
+        <button type="button" class="c8cc-ic c8cc-x" onclick="document.getElementById('chat-image-input').click()" title="Poslať obrázok" aria-label="Poslať obrázok"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 16l-5-5L6 20"/></svg></button>
+        <button type="button" class="c8cc-ic c8cc-chev" onclick="c8ccExpand()" title="Viac" aria-label="Viac"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
+        <div class="c8cc-field">
+          <textarea id="chat-input" rows="1" placeholder="Napíš správu..." onkeydown="if(event.key==='Enter' && !event.shiftKey){event.preventDefault();sendChatMessage();}" oninput="autoGrowChatInput(this);c8ccSync()" onfocus="c8ccToggleEmoji(false)"></textarea>
+          <button type="button" class="c8cc-smile" id="c8cc-smile" onclick="c8ccToggleEmoji()" title="Smajlíky" aria-label="Smajlíky"><span class="c8cc-i-smile"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9 10h.01M15 10h.01M9.5 15a3.5 3.5 0 0 0 5 0"/></svg></span><span class="c8cc-i-keyb"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg></span></button>
+        </div>
         <input type="file" id="chat-image-input" accept="image/*" style="display:none" onchange="handleChatImageSelect(event)">
-        <button class="voice-record-btn" onclick="document.getElementById('chat-image-input').click()" title="Poslať obrázok">🖼️</button>
-        <button id="voice-record-btn" class="voice-record-btn" title="Podrž a nahraj hlasovú správu">🎤</button>
-        <button onclick="sendChatMessage()" title="Odoslať">➤</button>
+        <input type="file" id="c8cc-camera-input" accept="image/*" capture="environment" style="display:none" onchange="handleChatImageSelect(event)">
+        <button id="voice-record-btn" class="c8cc-big c8cc-mic" title="Podrž a nahraj hlasovú správu" aria-label="Hlasová správa"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4M8 21h8"/></svg></button>
+        <button type="button" class="c8cc-big c8cc-send" onclick="sendChatMessage()" title="Odoslať" aria-label="Odoslať"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14L21 3M21 3l-6.5 18a.55.55 0 0 1-1 0L10 14l-7-3.5a.55.55 0 0 1 0-1L21 3"/></svg></button>
       </div>
     </div>
   </div>
@@ -9260,6 +9312,7 @@ async function openChatWithUser(user){
   document.getElementById('chat-header-name').textContent = currentChatUser.name;
   applyProfileAvatar(document.getElementById('chat-header-avatar'), currentChatUser);
   document.getElementById('chat-input').value = '';
+  try{ c8ccSync(); c8ccToggleEmoji(false); c8ccPlus(false); }catch(_){}
   document.getElementById('chat-modal').classList.add('open');
   document.body.classList.add('c8m-chat');
   if(typeof c8mPlace === 'function') c8mPlace();
@@ -9491,6 +9544,56 @@ function insertChatEmoji(emoji){
   input.setSelectionRange(newPos, newPos);
 }
 
+// ===== Nový spodný panel chatu =====
+function c8ccSync(){
+  const row = document.querySelector('.chat-input-row.c8cc');
+  const inp = document.getElementById('chat-input');
+  if(!row || !inp) return;
+  const typing = inp.value.trim().length > 0;
+  if(typing && !row.classList.contains('typing')) c8ccPlus(false);
+  if(!typing) row.dataset.expanded = '';
+  row.classList.toggle('typing', typing && row.dataset.expanded !== '1');
+  row.classList.toggle('has-text', typing);
+  const send = row.querySelector('.c8cc-send'), mic = row.querySelector('.c8cc-mic');
+  if(send && mic){ send.style.display = typing ? 'flex' : 'none'; mic.style.display = typing ? 'none' : 'flex'; }
+}
+function c8ccExpand(){
+  const row = document.querySelector('.chat-input-row.c8cc');
+  if(!row) return;
+  row.dataset.expanded = '1';
+  row.classList.remove('typing');
+}
+function c8ccToggleEmoji(force){
+  const p = document.getElementById('c8cc-emoji');
+  const f = document.querySelector('.c8cc-field');
+  if(!p) return;
+  const on = typeof force === 'boolean' ? force : !p.classList.contains('open');
+  if(on === p.classList.contains('open')) return;
+  p.classList.toggle('open', on);
+  if(f) f.classList.toggle('emoji-on', on);
+  if(on){ c8ccPlus(false); const i = document.getElementById('chat-input'); if(i) i.blur(); }
+  else if(typeof force !== 'boolean'){ const i = document.getElementById('chat-input'); if(i) i.focus(); }
+  const m = document.getElementById('chat-messages'); if(m) setTimeout(()=>{ m.scrollTop = m.scrollHeight; }, 30);
+}
+function c8ccPlus(force){
+  const m = document.getElementById('c8cc-plusmenu');
+  if(!m) return;
+  const on = typeof force === 'boolean' ? force : !m.classList.contains('open');
+  m.classList.toggle('open', on);
+  if(on) c8ccToggleEmoji(false);
+}
+function c8ccEmoji(e){
+  const input = document.getElementById('chat-input');
+  if(!input) return;
+  const start = input.selectionStart ?? input.value.length;
+  const end = input.selectionEnd ?? input.value.length;
+  input.value = input.value.slice(0, start) + e + input.value.slice(end);
+  const pos = start + e.length;
+  try{ input.setSelectionRange(pos, pos); }catch(_){}
+  autoGrowChatInput(input);
+  c8ccSync();
+}
+
 function autoGrowChatInput(el){
   el.style.height = 'auto';
   el.style.height = Math.min(el.scrollHeight, 110) + 'px';
@@ -9506,6 +9609,7 @@ async function sendChatMessage(){
     return;
   }
   input.value = '';
+  try{ c8ccSync(); c8ccToggleEmoji(false); }catch(_){}
   input.style.height = 'auto';
 
   const chatRef = db.collection('chats').doc(currentChatId);
