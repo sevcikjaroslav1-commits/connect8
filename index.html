@@ -26525,7 +26525,9 @@ body.c8m-on #app main,body.c8m-on #app .main,body.c8m-on #app .layout{padding-bo
   let lastFull = document.body.classList.contains('c8v-full');
   new MutationObserver(()=>{ const f = document.body.classList.contains('c8v-full'); if(f !== lastFull){ lastFull = f; sync(); } }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   window.addEventListener('resize', sync);
-  setInterval(()=>{ if(document.body.classList.contains('c8m-on')){ syncMsg(); syncMe(); } else sync(); }, 3000);
+  // po odhlásení sa #app skryje → spodný panel hneď schovať
+  { const appEl = document.getElementById('app'); if(appEl) new MutationObserver(sync).observe(appEl, { attributes: true, attributeFilter: ['style', 'class', 'hidden'] }); }
+  setInterval(()=>{ if(document.body.classList.contains('c8m-on') && appShown()){ syncMsg(); syncMe(); } else sync(); }, 1000);
   sync();
 })();
 </script>
