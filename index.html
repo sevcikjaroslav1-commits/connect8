@@ -5198,7 +5198,7 @@ let currentUser = null; // {uid, email, name}
 // --- Videá až po kliknutí (šetrí čítania Firestore) ---
 // Zatiaľ len pre správcu (zapne sa mu automaticky od ďalšieho otvorenia appky).
 // Pre všetkých: C8_LAZY_VIDEOS_FOR_ALL = true. Vypnutie v konzole: localStorage.c8lazyv = '0'
-const C8_LAZY_VIDEOS_FOR_ALL = false;
+const C8_LAZY_VIDEOS_FOR_ALL = true;
 let c8VideosStarted = false, c8VideosLazyMode = false, c8VideosReady = null, c8VideosReadyResolve = ()=>{};
 let c8VideosStart = null;
 function c8LazyVideosOn(){
