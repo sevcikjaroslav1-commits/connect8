@@ -12581,6 +12581,8 @@ function c8ContestTopUp(){
 }
 let c8ContestOpen = false;
 function c8ContestToggle(){ c8ContestOpen = !c8ContestOpen; renderPosts(); }
+let c8ContestPostsOpen = false;
+function c8ContestPostsToggle(){ c8ContestPostsOpen = !c8ContestPostsOpen; renderPosts(); }
 function c8ContestOpenUser(uid, name){ try{ openUserProfile({ uid: uid, name: name }); }catch(_){ } }
 // Súťažiaci = všetci, čo sa zaregistrovali po začiatku súťaže
 // (keď súťaž začala, mal Connect8 C8_CONTEST_BEFORE používateľov).
@@ -12590,7 +12592,8 @@ function c8ContestParticipants(){
   const sorted = allUsersCache.slice().sort((a,b)=> (a.regAt || 0) - (b.regAt || 0)); // najstarší prví (bez dátumu = starí)
   return sorted.slice(C8_CONTEST_BEFORE).reverse(); // najnovší hore
 }
-function c8ContestGroupHtml(list){
+function c8ContestGroupHtml(list, cposts){
+  cposts = cposts || [];
   const shown = c8ContestOpen ? list : list.slice(0, 5);
   const rows = shown.map(u => {
     const nm = escapeHtml(u.name || 'Používateľ');
@@ -12604,7 +12607,26 @@ function c8ContestGroupHtml(list){
   const n = list.length;
   return `<style>.c8ct-h{display:flex;align-items:center;gap:10px;margin-bottom:10px}.c8ct-ic{width:42px;height:42px;border-radius:50%;background:linear-gradient(135deg,#F59E0B,#EC4899);display:flex;align-items:center;justify-content:center;font-size:22px;flex:none}.c8ct-t{font-weight:800;font-size:16px}.c8ct-s{font-size:13px;color:#6B6F86}.c8ct-row{display:flex;align-items:center;gap:10px;padding:7px 4px;border-top:1px solid #F1F0F6}.c8ct-av{width:30px;height:30px;border-radius:50%;background:#EEEBFF;color:#5B4CFF;font-weight:800;display:flex;align-items:center;justify-content:center;flex:none;font-size:13px}.c8ct-nm{font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.c8ct-tx{flex:1}.c8ct-tm{font-size:12px;color:#9A9DB0;flex:none}.c8ct-more{margin-top:8px;width:100%;border:0;border-radius:12px;padding:10px;background:#F1F0F8;color:#5B4CFF;font-weight:700;cursor:pointer;font-family:inherit}</style>
   <div class="c8ct-h"><div class="c8ct-ic">🎁</div><div><div class="c8ct-t">Súťaž</div><div class="c8ct-s">Zapojilo sa ${n} ${n === 1 ? 'človek' : (n >= 2 && n <= 4 ? 'ľudia' : 'ľudí')}</div></div></div>
-  ${rows}${more}`;
+  ${rows}${more}${c8ContestPostsHtml(cposts)}`;
+}
+// zrolované: príspevky „súťaž“, ktoré ľudia napísali na Plochu
+function c8ContestPostsHtml(cposts){
+  if(!cposts.length) return '';
+  const me = (typeof currentUser !== 'undefined' && currentUser) ? currentUser.uid : '';
+  const mine = cposts.filter(p => p.authorId && p.authorId === me).length;
+  let body = '';
+  if(c8ContestPostsOpen){
+    body = cposts.map(p => {
+      const nm = escapeHtml(p.name || 'Používateľ');
+      const ini = escapeHtml(((p.name || '?').trim()[0] || '?').toUpperCase());
+      const isMe = p.authorId && p.authorId === me;
+      return `<div class="c8ct-row"${isMe ? ' style="background:#F3F1FF;border-radius:10px"' : ''}><span class="c8ct-av">${ini}</span><span class="c8ct-nm">${nm}${isMe ? ' (ty)' : ''}</span><span class="c8ct-tx" style="font-size:13.5px;color:#4A4E66;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml((p.text || '').slice(0, 60))}</span><span class="c8ct-tm">${formatPostTime(p.createdAt || p.id)}</span></div>`;
+    }).join('');
+  }
+  const label = c8ContestPostsOpen
+    ? 'Skryť príspevky „súťaž“'
+    : `💬 Príspevky „súťaž“ (${cposts.length})${mine ? ' · aj tvoj' : ''}`;
+  return `<button type="button" class="c8ct-more" style="margin-top:10px;background:#FFF4E5;color:#B45309" onclick="c8ContestPostsToggle()">${label}</button>${body}`;
 }
 
 function renderPosts(){
@@ -12621,7 +12643,7 @@ function renderPosts(){
       // karta je na mieste najnovšieho súťažného príspevku, inak navrchu
       const firstIdx = contestList.length ? allVis.indexOf(contestList[0]) : 0;
       const pos = allVis.slice(0, firstIdx).filter(p => !c8IsContestPost(p)).length;
-      visible.splice(pos, 0, { id: 'c8contest', __contest: people });
+      visible.splice(pos, 0, { id: 'c8contest', __contest: people, __cposts: contestList });
     }
     c8ContestTopUp();
   }
@@ -12631,7 +12653,7 @@ function renderPosts(){
   let changed = false;
   visible.forEach((p, idx)=>{
     const id = 'post-' + p.id;
-    const html = p.__contest ? c8ContestGroupHtml(p.__contest) : buildPostCard(p);
+    const html = p.__contest ? c8ContestGroupHtml(p.__contest, p.__cposts) : buildPostCard(p);
     let div = list.querySelector(':scope > #' + CSS.escape(id));
     if(!div){
       div = document.createElement('div');
