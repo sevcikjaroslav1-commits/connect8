@@ -12773,6 +12773,7 @@ function compressImage(file, maxDim, quality){
 // Fotky a profilovky: najprv Cloudflare R2 (zatiaľ len správca), pri chybe Cloudinary
 const C8_R2_IMG_FOR_ALL = true;
 function c8R2ImgOn(){
+  if(window.c8ForceCloudinary) return false; // príbehy: dočasne Cloudinary (kým sa neupravia pravidlá)
   try{ if(localStorage.getItem('c8r2') === '0') return false; }catch(_){}
   return C8_R2_IMG_FOR_ALL || (typeof currentUserIsAdmin !== 'undefined' && currentUserIsAdmin === true);
 }
@@ -13205,10 +13206,14 @@ async function uploadVideoFileToCloudinary(file, onProgress){
 // Zatiaľ ZAPNUTÉ LEN PRE SPRÁVCU (test). Pre všetkých: C8_R2_FOR_ALL = true
 // ============================================================
 const C8_R2_FOR_ALL = true;
+// Príbehy zatiaľ ukladajú na Cloudinary (pravidlá Firestore pre príbehy povoľujú len Cloudinary).
+// Keď sa zverejnia nové pravidlá s media.connect8.eu, prepni na false.
+const C8_STORIES_CLOUDINARY = true;
 const C8_MEDIA_URL = 'https://c8-media.sevcikjaroslav1.workers.dev';
 const C8_MEDIA_HOST = 'media.connect8.eu';
 const C8_R2_MAX = 95 * 1024 * 1024;
 function c8R2On(){
+  if(window.c8ForceCloudinary) return false; // príbehy: dočasne Cloudinary (kým sa neupravia pravidlá)
   try{ if(localStorage.getItem('c8r2') === '0') return false; }catch(_){}
   return C8_R2_FOR_ALL || (typeof currentUserIsAdmin !== 'undefined' && currentUserIsAdmin === true);
 }
@@ -25239,7 +25244,10 @@ function c8botInfo(){
       busy = true; share.disabled = true; back.disabled = true;
       prog.textContent = T('Nahrávam video...') + ' 0 %';
       try{
-        const videoUrl = await uploadVideoFileToCloudinary(file, (pct, msg)=>{ prog.textContent = msg || (pct + ' %'); });
+        window.c8ForceCloudinary = C8_STORIES_CLOUDINARY;
+        let videoUrl;
+        try{ videoUrl = await uploadVideoFileToCloudinary(file, (pct, msg)=>{ prog.textContent = msg || (pct + ' %'); }); }
+        finally{ window.c8ForceCloudinary = false; }
         const now = Date.now();
         const len = Math.min(MAX_SEC, total || MAX_SEC);
         await db.collection('stories').add({
@@ -25292,7 +25300,10 @@ function c8botInfo(){
       prog.textContent = T('Zmenšujem a nahrávam fotku...');
       try{
         // zmenšenie v telefóne: max 1080 px, JPEG 80 % (rovnaká funkcia ako pri fotkách v príspevkoch)
-        const photoUrl = await processImageFile(file, 1080, 0.8);
+        window.c8ForceCloudinary = C8_STORIES_CLOUDINARY;
+        let photoUrl;
+        try{ photoUrl = await processImageFile(file, 1080, 0.8); }
+        finally{ window.c8ForceCloudinary = false; }
         if(!/^https:\/\/res\.cloudinary\.com\//.test(photoUrl)) throw new Error(T('Fotku sa nepodarilo nahrať.'));
         const now = Date.now();
         await db.collection('stories').add({
