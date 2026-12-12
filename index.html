@@ -13079,9 +13079,10 @@ async function uploadVideoFileToCloudinary(file, onProgress){
   try{
     if(await c8R2CanTake(toSend, toSend !== file)){
       const r2url = await c8R2UploadVideo(toSend, onProgress);
-      if(r2url) return r2url;
+      if(r2url){ c8R2Diag('✅ Video uložené do R2 (Cloudflare)'); return r2url; }
     }
-  }catch(e){ console.warn('R2 nahrávanie zlyhalo, používam Cloudinary:', e); if(onProgress){ try{ onProgress(0, 'Nahrávam video... 0 %'); }catch(_){} } }
+  }catch(e){ c8R2Why = 'chyba R2: ' + (e && e.message || e); console.warn('R2 nahrávanie zlyhalo, používam Cloudinary:', e); if(onProgress){ try{ onProgress(0, 'Nahrávam video... 0 %'); }catch(_){} } }
+  if(c8R2On()) c8R2Diag('☁️ Video ide na Cloudinary – dôvod: ' + (c8R2Why || 'neznámy'));
   return uploadVideoFileToCloudinaryRaw(toSend, onProgress);
 }
 
@@ -13097,16 +13098,32 @@ function c8R2On(){
   try{ if(localStorage.getItem('c8r2') === '0') return false; }catch(_){}
   return C8_R2_FOR_ALL || (typeof currentUserIsAdmin !== 'undefined' && currentUserIsAdmin === true);
 }
+let c8R2Why = '';
+// Len pre správcu počas testu: krátka správa, kam sa video uložilo
+function c8R2Diag(msg){
+  console.log('[R2]', msg);
+  if(!(typeof currentUserIsAdmin !== 'undefined' && currentUserIsAdmin === true)) return;
+  try{
+    const d = document.createElement('div');
+    d.textContent = msg;
+    d.style.cssText = 'position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:2147483647;background:#111;color:#fff;padding:12px 16px;border-radius:12px;font:600 14px system-ui;max-width:90vw;box-shadow:0 6px 24px rgba(0,0,0,.3);text-align:center';
+    document.body.appendChild(d);
+    setTimeout(()=>{ try{ d.remove(); }catch(_){} }, 9000);
+  }catch(_){}
+}
 function c8IsR2Url(u){ return typeof u === 'string' && u.indexOf('//' + C8_MEDIA_HOST + '/') > 0; }
 function c8R2PosterOf(u){ return c8IsR2Url(u) ? u.replace(/\.(mp4|webm)(\?.*)?$/i, '.jpg') : ''; }
 // Video smie ísť do R2 len ako MP4 s kodekom H.264 (prehrá ho každý telefón aj iPhone).
 async function c8R2CanTake(f, wasCompressed){
-  if(!c8R2On() || !f || !auth || !auth.currentUser) return false;
-  if(f.size > C8_R2_MAX) return false;
+  c8R2Why = '';
+  if(!c8R2On()){ c8R2Why = 'R2 vypnuté'; return false; }
+  if(!f || !auth || !auth.currentUser){ c8R2Why = 'neprihlásený'; return false; }
+  const mb = (f.size / 1048576).toFixed(1) + ' MB';
+  if(f.size > C8_R2_MAX){ c8R2Why = 'video je väčšie ako 95 MB (' + mb + ')'; return false; }
   const isMp4 = /mp4/i.test(f.type || '') || /\.mp4$/i.test(f.name || '');
-  if(!isMp4) return false;
+  if(!isMp4){ c8R2Why = 'formát nie je MP4 (' + (f.type || f.name || '?') + ')'; return false; }
   if(wasCompressed) return true;                 // zmenšené v mobile = vždy H.264
-  if(f.size > 40 * 1024 * 1024) return false;    // veľké nezmenšené → Cloudinary
+  if(f.size > 40 * 1024 * 1024){ c8R2Why = 'veľké nezmenšené video (' + mb + ')'; return false; }
   try{
     await c8vcLoadLibs();
     const mp4 = window.MP4Box.createFile();
@@ -13116,8 +13133,10 @@ async function c8R2CanTake(f, wasCompressed){
       f.arrayBuffer().then(buf => { buf.fileStart = 0; mp4.appendBuffer(buf); mp4.flush(); }).catch(()=>res(''));
       setTimeout(()=>res(''), 15000);
     });
-    return /^avc1/i.test(codec);
-  }catch(e){ return false; }
+    if(/^avc1/i.test(codec)) return true;
+    c8R2Why = 'kodek ' + (codec || 'nezistený') + ' (nie H.264)';
+    return false;
+  }catch(e){ c8R2Why = 'kontrola kodeku zlyhala'; return false; }
 }
 function c8R2Post(path, blob, type, onPct){
   return new Promise(async (resolve, reject)=>{
