@@ -12876,8 +12876,8 @@ function c8vcSupported(){
 }
 
 // Vráti zmenšené video (File) alebo pôvodný súbor, ak sa zmenšenie neoplatí / nedá.
-async function c8vcCompressVideo(file, onProgress){
-  if(!file || file.size < C8VC_MIN_BYTES || !c8vcSupported()) return file;
+async function c8vcCompressVideo(file, onProgress, force){
+  if(!file || (!force && file.size < C8VC_MIN_BYTES) || !c8vcSupported()) return file;
   const status = (pct, msg) => { try{ if(onProgress) onProgress(pct, msg); }catch(_){} };
   status(0, 'Pripravujem video…');
   await c8vcLoadLibs();
@@ -12925,7 +12925,7 @@ async function c8vcCompressVideo(file, onProgress){
   const outH = Math.max(2, Math.round(srcH * scale / 2) * 2);
   const bitrate = Math.round((Math.max(outW, outH) >= 1200 ? 3500000 : 2200000) * (fps > 40 ? 1.4 : 1));
   const srcBitrate = file.size * 8 / durSec;
-  if(scale === 1 && srcBitrate < bitrate * 1.6) return file;   // už je dosť malé
+  if(!force && scale === 1 && srcBitrate < bitrate * 1.6) return file;   // už je dosť malé
 
   // zvuk: prenáša sa len AAC (inak radšej pôvodné video)
   let aMeta = null;
@@ -13074,6 +13074,16 @@ async function uploadVideoFileToCloudinary(file, onProgress){
   let toSend = file;
   try{ toSend = await c8vcCompressVideo(file, onProgress); }
   catch(e){ console.warn('Zmenšenie videa sa nepodarilo, nahrávam pôvodné:', e); toSend = file; }
+  // R2: video v HEVC (H.265) a pod. sa v telefóne prekóduje na H.264, aby ho prehral každý
+  if(toSend === file && c8R2On()){
+    try{
+      const cdc = await c8R2Codec(file);
+      if(cdc && !/^avc1/i.test(cdc)){
+        if(onProgress){ try{ onProgress(0, 'Upravujem video…'); }catch(_){} }
+        toSend = await c8vcCompressVideo(file, onProgress, true);
+      }
+    }catch(e){ console.warn('[R2] prekódovanie na H.264 sa nepodarilo:', e); c8R2Why = 'prekódovanie zlyhalo: ' + (e && e.message || e); toSend = file; }
+  }
   if(onProgress){ try{ onProgress(0, 'Nahrávam video... 0 %'); }catch(_){} }
   // Cloudflare R2 (sťahovanie zadarmo) – pri chybe sa automaticky použije Cloudinary
   try{
@@ -13114,7 +13124,20 @@ function c8R2Diag(msg){
 function c8IsR2Url(u){ return typeof u === 'string' && u.indexOf('//' + C8_MEDIA_HOST + '/') > 0; }
 function c8R2PosterOf(u){ return c8IsR2Url(u) ? u.replace(/\.(mp4|webm)(\?.*)?$/i, '.jpg') : ''; }
 // Video smie ísť do R2 len ako MP4 s kodekom H.264 (prehrá ho každý telefón aj iPhone).
+async function c8R2Codec(f){
+  try{
+    await c8vcLoadLibs();
+    const mp4 = window.MP4Box.createFile();
+    return await new Promise((res)=>{
+      mp4.onReady = i => { const v = (i.videoTracks || [])[0]; res(v ? String(v.codec || '') : ''); };
+      mp4.onError = () => res('');
+      f.arrayBuffer().then(buf => { buf.fileStart = 0; mp4.appendBuffer(buf); mp4.flush(); }).catch(()=>res(''));
+      setTimeout(()=>res(''), 15000);
+    });
+  }catch(_){ return ''; }
+}
 async function c8R2CanTake(f, wasCompressed){
+  const prevWhy = c8R2Why;
   c8R2Why = '';
   if(!c8R2On()){ c8R2Why = 'R2 vypnuté'; return false; }
   if(!f || !auth || !auth.currentUser){ c8R2Why = 'neprihlásený'; return false; }
@@ -13122,21 +13145,11 @@ async function c8R2CanTake(f, wasCompressed){
   if(f.size > C8_R2_MAX){ c8R2Why = 'video je väčšie ako 95 MB (' + mb + ')'; return false; }
   const isMp4 = /mp4/i.test(f.type || '') || /\.mp4$/i.test(f.name || '');
   if(!isMp4){ c8R2Why = 'formát nie je MP4 (' + (f.type || f.name || '?') + ')'; return false; }
-  if(wasCompressed) return true;                 // zmenšené v mobile = vždy H.264
-  if(f.size > 40 * 1024 * 1024){ c8R2Why = 'veľké nezmenšené video (' + mb + ')'; return false; }
-  try{
-    await c8vcLoadLibs();
-    const mp4 = window.MP4Box.createFile();
-    const codec = await new Promise((res)=>{
-      mp4.onReady = i => { const v = (i.videoTracks || [])[0]; res(v ? String(v.codec || '') : ''); };
-      mp4.onError = () => res('');
-      f.arrayBuffer().then(buf => { buf.fileStart = 0; mp4.appendBuffer(buf); mp4.flush(); }).catch(()=>res(''));
-      setTimeout(()=>res(''), 15000);
-    });
-    if(/^avc1/i.test(codec)) return true;
-    c8R2Why = 'kodek ' + (codec || 'nezistený') + ' (nie H.264)';
-    return false;
-  }catch(e){ c8R2Why = 'kontrola kodeku zlyhala'; return false; }
+  if(!wasCompressed && f.size > 40 * 1024 * 1024){ c8R2Why = 'veľké nezmenšené video (' + mb + ')'; return false; }
+  const codec = await c8R2Codec(f);
+  if(/^avc1/i.test(codec)) return true;
+  c8R2Why = 'kodek ' + (codec || 'nezistený') + ' (nie H.264)' + (prevWhy ? ' · ' + prevWhy : '');
+  return false;
 }
 function c8R2Post(path, blob, type, onPct){
   return new Promise(async (resolve, reject)=>{
