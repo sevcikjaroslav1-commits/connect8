@@ -5120,7 +5120,9 @@ function loadState(){
 
       db.collection('posts').orderBy('createdAt','desc').limit(80).onSnapshot((snap)=>{
         posts = docsToArray(snap);
+        c8PostsLastDoc = snap.docs.length ? snap.docs[snap.docs.length - 1] : null;
         if(typeof c8modBaseline==='function') c8modBaseline('post', posts);
+        if(c8ExtraPosts.length){ const have = new Set(posts.map(p => String(p.id))); c8ExtraPosts.forEach(p => { if(!have.has(String(p.id))) posts.push(p); }); }
         posts.sort((a,b)=>(a.createdAt||0)-(b.createdAt||0)); // najstaršie prvé (render ich obráti)
         if(!firstPosts && document.getElementById('app').style.display === 'block') renderPosts();
         if(firstPosts){ firstPosts = false; markLoaded(); }
@@ -12532,17 +12534,87 @@ function setupFeedVideoObserver(){
 // poskočila) sa prepíše LEN príspevok, ktorého obsah sa naozaj zmenil.
 // Ostatné príspevky zostanú v DOM nedotknuté (fotky, videá aj preklad).
 const postCardHtmlCache = new WeakMap();
+
+/* ---------------- SÚŤAŽ: príspevky len so slovom „súťaž“ ----------------
+   Na súťaž stačí registrácia. Príspevky, ktoré obsahujú IBA slovo „súťaž“
+   (bez fotky/videa/odkazu), sa na Ploche nezobrazujú a nové sa neuverejnia.
+   Aby Plocha nebola prázdnejšia, dotiahne sa namiesto nich toľko starších príspevkov.
+   Zatiaľ len pre správcu; pre všetkých: C8_CONTEST_FOR_ALL = true. */
+const C8_CONTEST_FOR_ALL = false;
+function c8ContestOn(){ return C8_CONTEST_FOR_ALL || (typeof currentUserIsAdmin !== 'undefined' && currentUserIsAdmin === true); }
+function c8IsContestText(t){
+  if(typeof t !== 'string') return false;
+  const x = t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z]/g, '');
+  return x.length > 0 && x.length <= 40 && /^(sutaz|sutazim|sutaze|sutazi|sutazime)+$/.test(x);
+}
+function c8IsContestPost(p){
+  if(!p || !c8IsContestText(p.text || '')) return false;
+  return !(p.photos && p.photos.length) && !p.video && !p.link && !p.file && !p.img && !p.isVizitka;
+}
+let c8PostsLastDoc = null, c8ExtraPosts = [], c8ExtraKey = '', c8ExtraBusy = false;
+function c8ContestTopUp(){
+  try{
+    if(!c8ContestOn() || !db || !c8PostsLastDoc || c8ExtraBusy) return;
+    const hidden = posts.filter(c8IsContestPost).length;
+    if(!hidden) return;
+    const want = Math.min(100, hidden);
+    const key = c8PostsLastDoc.id + ':' + want;
+    if(key === c8ExtraKey) return;
+    c8ExtraKey = key; c8ExtraBusy = true;
+    db.collection('posts').orderBy('createdAt','desc').startAfter(c8PostsLastDoc).limit(want).get().then(snap=>{
+      c8ExtraPosts = docsToArray(snap);
+      const have = new Set(posts.map(p => String(p.id)));
+      c8ExtraPosts.forEach(p => { if(!have.has(String(p.id))) posts.push(p); });
+      posts.sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
+      console.log('[Súťaž] skrytých súťažných: ' + hidden + ', dotiahnutých starších: ' + c8ExtraPosts.length);
+      if(document.getElementById('app').style.display === 'block') renderPosts();
+    }).catch(e => { console.warn('[Súťaž] dotiahnutie starších príspevkov zlyhalo:', e); c8ExtraKey = ''; })
+      .finally(()=>{ c8ExtraBusy = false; });
+  }catch(e){ console.warn('[Súťaž]', e); }
+}
+let c8ContestOpen = false;
+function c8ContestToggle(){ c8ContestOpen = !c8ContestOpen; renderPosts(); }
+function c8ContestOpenUser(uid, name){ try{ openUserProfile({ uid: uid, name: name }); }catch(_){ } }
+// jedna karta „Súťaž“ na Ploche, pod ňou všetci, čo napísali „súťaž“
+function c8ContestGroupHtml(list){
+  const shown = c8ContestOpen ? list : list.slice(0, 5);
+  const rows = shown.map(p => {
+    const nm = escapeHtml(p.name || 'Používateľ');
+    const ini = escapeHtml(((p.name || '?').trim()[0] || '?').toUpperCase());
+    const uid = escapeHtml(String(p.authorId || ''));
+    const click = p.authorId ? ` onclick="c8ContestOpenUser('${uid}', this.dataset.n)" data-n="${nm}" style="cursor:pointer"` : '';
+    return `<div class="c8ct-row"${click}><span class="c8ct-av">${ini}</span><span class="c8ct-nm">${nm}</span><span class="c8ct-tx">${escapeHtml((p.text || '').slice(0, 40))}</span><span class="c8ct-tm">${formatPostTime(p.createdAt || p.id)}</span></div>`;
+  }).join('');
+  const more = list.length > 5
+    ? `<button type="button" class="c8ct-more" onclick="c8ContestToggle()">${c8ContestOpen ? 'Skryť' : 'Zobraziť všetkých (' + list.length + ')'}</button>` : '';
+  return `<style>.c8ct-h{display:flex;align-items:center;gap:10px;margin-bottom:10px}.c8ct-ic{width:42px;height:42px;border-radius:50%;background:linear-gradient(135deg,#F59E0B,#EC4899);display:flex;align-items:center;justify-content:center;font-size:22px;flex:none}.c8ct-t{font-weight:800;font-size:16px}.c8ct-s{font-size:13px;color:#6B6F86}.c8ct-row{display:flex;align-items:center;gap:10px;padding:7px 4px;border-top:1px solid #F1F0F6}.c8ct-av{width:30px;height:30px;border-radius:50%;background:#EEEBFF;color:#5B4CFF;font-weight:800;display:flex;align-items:center;justify-content:center;flex:none;font-size:13px}.c8ct-nm{font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:40%}.c8ct-tx{flex:1;font-size:13.5px;color:#4A4E66;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.c8ct-tm{font-size:12px;color:#9A9DB0;flex:none}.c8ct-more{margin-top:8px;width:100%;border:0;border-radius:12px;padding:10px;background:#F1F0F8;color:#5B4CFF;font-weight:700;cursor:pointer;font-family:inherit}</style>
+  <div class="c8ct-h"><div class="c8ct-ic">🎁</div><div><div class="c8ct-t">Súťaž</div><div class="c8ct-s">Zapojilo sa ${list.length} ${list.length === 1 ? 'človek' : (list.length < 5 ? 'ľudia' : 'ľudí')}</div></div></div>
+  ${rows}${more}`;
+}
+
 function renderPosts(){
   const list = document.getElementById('posts-list');
   if(!list) return;
-  const visible = posts.slice().reverse().filter(p=> !(p.authorId && blockedSet.has(p.authorId)) && (typeof c8modCanSee!=='function' || c8modCanSee(p)));
+  const contestHide = c8ContestOn();
+  const allVis = posts.slice().reverse().filter(p=> !(p.authorId && blockedSet.has(p.authorId)) && (typeof c8modCanSee!=='function' || c8modCanSee(p)));
+  let visible = allVis;
+  if(contestHide){
+    const contestList = allVis.filter(c8IsContestPost);
+    if(contestList.length){
+      const firstIdx = allVis.indexOf(contestList[0]); // miesto najnovšieho súťažného príspevku
+      visible = allVis.filter(p => !c8IsContestPost(p));
+      const pos = allVis.slice(0, firstIdx).filter(p => !c8IsContestPost(p)).length;
+      visible.splice(pos, 0, { id: 'c8contest', __contest: contestList });
+    }
+    c8ContestTopUp();
+  }
   const wanted = new Set(visible.map(p=>'post-' + p.id));
   // odstráň príspevky, ktoré už nemajú byť zobrazené
   Array.from(list.children).forEach(el=>{ if(!wanted.has(el.id)) el.remove(); });
   let changed = false;
   visible.forEach((p, idx)=>{
     const id = 'post-' + p.id;
-    const html = buildPostCard(p);
+    const html = p.__contest ? c8ContestGroupHtml(p.__contest) : buildPostCard(p);
     let div = list.querySelector(':scope > #' + CSS.escape(id));
     if(!div){
       div = document.createElement('div');
