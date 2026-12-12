@@ -5142,17 +5142,36 @@ function loadState(){
         if(firstProducts){ firstProducts = false; markLoaded(); }
       });
 
-      db.collection('videos').orderBy('createdAt','desc').limit(80).onSnapshot((snap)=>{
-        videos = docsToArray(snap);
-        if(typeof c8modBaseline==='function'){ c8modBaseline('video', videos); videos = videos.filter(c8modCanSee); }
-        videos.sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)); // najnovšie prvé (render ich nechá tak)
-        if(!firstVideos && document.getElementById('app').style.display === 'block') c8VideosRefresh();
-        if(firstVideos){ firstVideos = false; markLoaded(); }
-      }, (err)=>{
-        console.error("Firestore chyba (videos):", err);
-        lastStorageError = err && err.message ? err.message : String(err);
-        if(firstVideos){ firstVideos = false; markLoaded(); }
-      });
+      // Videá: pri "lenivom" režime sa zoznam načíta až pri otvorení sekcie Videá
+      c8VideosStart = function(){
+        if(c8VideosStarted) return c8VideosReady;
+        c8VideosStarted = true;
+        c8VideosReady = new Promise(res => { c8VideosReadyResolve = res; });
+        db.collection('videos').orderBy('createdAt','desc').limit(80).onSnapshot((snap)=>{
+          videos = docsToArray(snap);
+          if(typeof c8modBaseline==='function'){ c8modBaseline('video', videos); videos = videos.filter(c8modCanSee); }
+          videos.sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)); // najnovšie prvé (render ich nechá tak)
+          if(!firstVideos && document.getElementById('app').style.display === 'block') c8VideosRefresh();
+          if(firstVideos){
+            firstVideos = false; markLoaded();
+            if(c8VideosLazyMode && document.getElementById('app').style.display === 'block'){ try{ c8VideosRefresh(); }catch(_){ } }
+            c8VideosReadyResolve();
+          }
+        }, (err)=>{
+          console.error("Firestore chyba (videos):", err);
+          lastStorageError = err && err.message ? err.message : String(err);
+          if(firstVideos){ firstVideos = false; markLoaded(); c8VideosReadyResolve(); }
+        });
+        return c8VideosReady;
+      };
+      if(c8LazyVideosOn()){
+        c8VideosLazyMode = true;
+        videos = [];            // žiadne ukážkové videá, kým sa nenačíta skutočný zoznam
+        markLoaded();           // štart appky nečaká na videá
+        console.log('[Videá] načítajú sa až po otvorení sekcie Videá');
+      } else {
+        c8VideosStart();
+      }
 
       // Limit znížený zo 120 na 40 (2026): pri každom pripojení/refreshi
       // klienta sa tento onSnapshot listener naráta ako initial read za
@@ -5176,6 +5195,23 @@ function loadState(){
 
 
 let currentUser = null; // {uid, email, name}
+// --- Videá až po kliknutí (šetrí čítania Firestore) ---
+// Zatiaľ len pre správcu (zapne sa mu automaticky od ďalšieho otvorenia appky).
+// Pre všetkých: C8_LAZY_VIDEOS_FOR_ALL = true. Vypnutie v konzole: localStorage.c8lazyv = '0'
+const C8_LAZY_VIDEOS_FOR_ALL = false;
+let c8VideosStarted = false, c8VideosLazyMode = false, c8VideosReady = null, c8VideosReadyResolve = ()=>{};
+let c8VideosStart = null;
+function c8LazyVideosOn(){
+  try{
+    const v = localStorage.getItem('c8lazyv');
+    if(v === '0') return false;
+    return C8_LAZY_VIDEOS_FOR_ALL || v === '1';
+  }catch(_){ return C8_LAZY_VIDEOS_FOR_ALL; }
+}
+function c8EnsureVideos(){
+  if(typeof c8VideosStart === 'function') return c8VideosStart() || Promise.resolve();
+  return Promise.resolve();
+}
 let currentUserIsAdmin = false; // true ak profil prihláseného používateľa má isAdmin:true vo Firestore
 
 // Kešované KOMPLETNÉ zoznamy vlastných príspevkov jednotlivých používateľov
@@ -5400,6 +5436,12 @@ async function deleteMyAccount(){
     }
     const ownProducts = products.filter(pr=> pr.authorId ? pr.authorId===uid : pr.seller===currentUser.name);
     const ownVideos = videos.filter(v=> v.authorId ? v.authorId===uid : v.name===currentUser.name);
+    if(FIREBASE_CONFIGURED && db){
+      try{
+        const ownVideosSnap = await db.collection('videos').where('authorId','==',uid).get();
+        docsToArray(ownVideosSnap).forEach(v=>{ if(!ownVideos.some(x=>x.id===v.id)) ownVideos.push(v); });
+      }catch(e){ console.error('Nepodarilo sa dotiahnuť všetky videá pred vymazaním účtu:', e); }
+    }
     if(FIREBASE_CONFIGURED && db){
       const batch = db.batch();
       ownPosts.forEach(p=>batch.delete(postDoc(p.id)));
@@ -7253,6 +7295,7 @@ let vizitkaShareImagePromise = null; // pripravuje sa vopred, pozri openVizitkaM
 
 function openVizitkaModal(){
   if(!currentUser) return;
+  if(c8VideosLazyMode && !c8VideosStarted){ c8EnsureVideos().then(()=> openVizitkaModal()); return; }
   const data = collectVizitkaContent();
   const counts = { posts:data.myPosts.length, photos:data.photos.length, videos:data.myVideos.length, products:data.myProducts.length };
   const tagline = classifyVizitka(data.corpus, counts);
@@ -7731,14 +7774,14 @@ function handleSharedDeepLink(){
   const postId = params.get('post');
   if(videoId){
     switchMode('video');
-    setTimeout(()=>{
+    c8EnsureVideos().then(()=> setTimeout(()=>{
       const el = document.querySelector('.video-card[data-vid="' + CSS.escape(videoId) + '"]');
       if(el){
         el.scrollIntoView({block:'start'});
         el.classList.add('shared-highlight');
         setTimeout(()=>el.classList.remove('shared-highlight'), 2200);
       }
-    }, 250);
+    }, 250));
   } else if(postId){
     switchMode('feed');
     setTimeout(()=>{
@@ -11062,6 +11105,7 @@ if(FIREBASE_CONFIGURED){
         if(prof.exists && prof.data().avatarPhoto) photoURL = prof.data().avatarPhoto;
         if(prof.exists) showLastOnline = !!prof.data().showLastOnline;
         if(prof.exists) currentUserIsAdmin = prof.data().isAdmin === true;
+        if(currentUserIsAdmin){ try{ if(localStorage.getItem('c8lazyv') === null) localStorage.setItem('c8lazyv', '1'); }catch(_){} }
         if(prof.exists && (prof.data().modBanned === true || prof.data().adminBanned === true) && prof.data().isAdmin !== true){
           alert(typeof c8botTxt==='function' ? c8botTxt('banned') : 'Tvoj účet bol zablokovaný.');
           await auth.signOut();
@@ -11508,6 +11552,7 @@ function switchMode(mode){
   document.getElementById('view-'+mode).classList.add('active');
 
   if(mode === 'video'){
+    if(c8VideosLazyMode && !c8VideosStarted) c8EnsureVideos();
     document.body.style.overflow = 'hidden'; // zabráni "prepadnutiu" scrollu stránky spod interného scrollu videí (mobil)
     updateTopbarHeightVar(); // prepočítať reálnu výšku topbaru (mobil = viac riadkov)
     setupVideoObserver(); // sekcia je teraz viditeľná, pripoj sledovanie zhliadnutí
