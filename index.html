@@ -7676,9 +7676,12 @@ async function loadAllUsersForSearch(){
     qs.forEach(doc=>{
       const data = doc.data() || {};
       if(data.deleted) return; // zmazaný účet - nezobrazovať vo vyhľadávaní
-      users.push({ id: doc.id, name: data.name || 'Používateľ', photo: data.avatarPhoto || null, showLastOnline: !!data.showLastOnline });
+      let regAt = 0;
+      try{ const c = data.createdAt; regAt = c ? (typeof c.toMillis === 'function' ? c.toMillis() : (Number(c) || 0)) : 0; }catch(_){}
+      users.push({ id: doc.id, name: data.name || 'Používateľ', photo: data.avatarPhoto || null, showLastOnline: !!data.showLastOnline, regAt });
     });
     allUsersCache = users;
+    try{ if(typeof c8ContestOn === 'function' && c8ContestOn() && document.getElementById('app').style.display === 'block') renderPosts(); }catch(_){}
   }catch(e){
     console.error("Nepodarilo sa načítať používateľov pre vyhľadávanie:", e);
     allUsersCache = [];
@@ -12549,7 +12552,11 @@ function c8IsContestText(t){
 }
 function c8IsContestPost(p){
   if(!p || !c8IsContestText(p.text || '')) return false;
-  return !(p.photos && p.photos.length) && !p.video && !p.link && !p.file && !p.img && !p.isVizitka;
+  const str = v => typeof v === 'string' && v.trim() !== '';
+  const hasPhotos = Array.isArray(p.photos) && p.photos.some(x => str(x) || (x && typeof x === 'object' && str(x.url)));
+  const hasFile = p.file && (str(p.file) || str(p.file.url));
+  const hasLink = str(p.link) || (p.link && typeof p.link === 'object' && str(p.link.url));
+  return !hasPhotos && !str(p.video) && !hasLink && !hasFile && !str(p.img) && !p.isVizitka;
 }
 let c8PostsLastDoc = null, c8ExtraPosts = [], c8ExtraKey = '', c8ExtraBusy = false;
 function c8ContestTopUp(){
@@ -12575,20 +12582,28 @@ function c8ContestTopUp(){
 let c8ContestOpen = false;
 function c8ContestToggle(){ c8ContestOpen = !c8ContestOpen; renderPosts(); }
 function c8ContestOpenUser(uid, name){ try{ openUserProfile({ uid: uid, name: name }); }catch(_){ } }
-// jedna karta „Súťaž“ na Ploche, pod ňou všetci, čo napísali „súťaž“
+// Súťažiaci = všetci, čo sa zaregistrovali po začiatku súťaže
+// (keď súťaž začala, mal Connect8 C8_CONTEST_BEFORE používateľov).
+const C8_CONTEST_BEFORE = 55;
+function c8ContestParticipants(){
+  if(!Array.isArray(allUsersCache) || !allUsersCache.length) return [];
+  const sorted = allUsersCache.slice().sort((a,b)=> (a.regAt || 0) - (b.regAt || 0)); // najstarší prví (bez dátumu = starí)
+  return sorted.slice(C8_CONTEST_BEFORE).reverse(); // najnovší hore
+}
 function c8ContestGroupHtml(list){
   const shown = c8ContestOpen ? list : list.slice(0, 5);
-  const rows = shown.map(p => {
-    const nm = escapeHtml(p.name || 'Používateľ');
-    const ini = escapeHtml(((p.name || '?').trim()[0] || '?').toUpperCase());
-    const uid = escapeHtml(String(p.authorId || ''));
-    const click = p.authorId ? ` onclick="c8ContestOpenUser('${uid}', this.dataset.n)" data-n="${nm}" style="cursor:pointer"` : '';
-    return `<div class="c8ct-row"${click}><span class="c8ct-av">${ini}</span><span class="c8ct-nm">${nm}</span><span class="c8ct-tx">${escapeHtml((p.text || '').slice(0, 40))}</span><span class="c8ct-tm">${formatPostTime(p.createdAt || p.id)}</span></div>`;
+  const rows = shown.map(u => {
+    const nm = escapeHtml(u.name || 'Používateľ');
+    const ini = escapeHtml(((u.name || '?').trim()[0] || '?').toUpperCase());
+    const uid = escapeHtml(String(u.id || ''));
+    const av = u.photo ? `<span class="c8ct-av" style="background:#eee url('${escapeHtml(u.photo)}') center/cover"></span>` : `<span class="c8ct-av">${ini}</span>`;
+    return `<div class="c8ct-row" onclick="c8ContestOpenUser('${uid}', this.dataset.n)" data-n="${nm}" style="cursor:pointer">${av}<span class="c8ct-nm">${nm}</span><span class="c8ct-tx"></span><span class="c8ct-tm">${u.regAt ? formatPostTime(u.regAt) : ''}</span></div>`;
   }).join('');
   const more = list.length > 5
     ? `<button type="button" class="c8ct-more" onclick="c8ContestToggle()">${c8ContestOpen ? 'Skryť' : 'Zobraziť všetkých (' + list.length + ')'}</button>` : '';
-  return `<style>.c8ct-h{display:flex;align-items:center;gap:10px;margin-bottom:10px}.c8ct-ic{width:42px;height:42px;border-radius:50%;background:linear-gradient(135deg,#F59E0B,#EC4899);display:flex;align-items:center;justify-content:center;font-size:22px;flex:none}.c8ct-t{font-weight:800;font-size:16px}.c8ct-s{font-size:13px;color:#6B6F86}.c8ct-row{display:flex;align-items:center;gap:10px;padding:7px 4px;border-top:1px solid #F1F0F6}.c8ct-av{width:30px;height:30px;border-radius:50%;background:#EEEBFF;color:#5B4CFF;font-weight:800;display:flex;align-items:center;justify-content:center;flex:none;font-size:13px}.c8ct-nm{font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:40%}.c8ct-tx{flex:1;font-size:13.5px;color:#4A4E66;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.c8ct-tm{font-size:12px;color:#9A9DB0;flex:none}.c8ct-more{margin-top:8px;width:100%;border:0;border-radius:12px;padding:10px;background:#F1F0F8;color:#5B4CFF;font-weight:700;cursor:pointer;font-family:inherit}</style>
-  <div class="c8ct-h"><div class="c8ct-ic">🎁</div><div><div class="c8ct-t">Súťaž</div><div class="c8ct-s">Zapojilo sa ${list.length} ${list.length === 1 ? 'človek' : (list.length < 5 ? 'ľudia' : 'ľudí')}</div></div></div>
+  const n = list.length;
+  return `<style>.c8ct-h{display:flex;align-items:center;gap:10px;margin-bottom:10px}.c8ct-ic{width:42px;height:42px;border-radius:50%;background:linear-gradient(135deg,#F59E0B,#EC4899);display:flex;align-items:center;justify-content:center;font-size:22px;flex:none}.c8ct-t{font-weight:800;font-size:16px}.c8ct-s{font-size:13px;color:#6B6F86}.c8ct-row{display:flex;align-items:center;gap:10px;padding:7px 4px;border-top:1px solid #F1F0F6}.c8ct-av{width:30px;height:30px;border-radius:50%;background:#EEEBFF;color:#5B4CFF;font-weight:800;display:flex;align-items:center;justify-content:center;flex:none;font-size:13px}.c8ct-nm{font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.c8ct-tx{flex:1}.c8ct-tm{font-size:12px;color:#9A9DB0;flex:none}.c8ct-more{margin-top:8px;width:100%;border:0;border-radius:12px;padding:10px;background:#F1F0F8;color:#5B4CFF;font-weight:700;cursor:pointer;font-family:inherit}</style>
+  <div class="c8ct-h"><div class="c8ct-ic">🎁</div><div><div class="c8ct-t">Súťaž</div><div class="c8ct-s">Zapojilo sa ${n} ${n === 1 ? 'človek' : (n >= 2 && n <= 4 ? 'ľudia' : 'ľudí')}</div></div></div>
   ${rows}${more}`;
 }
 
@@ -12600,11 +12615,13 @@ function renderPosts(){
   let visible = allVis;
   if(contestHide){
     const contestList = allVis.filter(c8IsContestPost);
-    if(contestList.length){
-      const firstIdx = allVis.indexOf(contestList[0]); // miesto najnovšieho súťažného príspevku
-      visible = allVis.filter(p => !c8IsContestPost(p));
+    visible = allVis.filter(p => !c8IsContestPost(p));
+    const people = c8ContestParticipants();
+    if(people.length){
+      // karta je na mieste najnovšieho súťažného príspevku, inak navrchu
+      const firstIdx = contestList.length ? allVis.indexOf(contestList[0]) : 0;
       const pos = allVis.slice(0, firstIdx).filter(p => !c8IsContestPost(p)).length;
-      visible.splice(pos, 0, { id: 'c8contest', __contest: contestList });
+      visible.splice(pos, 0, { id: 'c8contest', __contest: people });
     }
     c8ContestTopUp();
   }
