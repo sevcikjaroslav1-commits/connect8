@@ -12543,7 +12543,7 @@ const postCardHtmlCache = new WeakMap();
    (bez fotky/videa/odkazu), sa na Ploche nezobrazujú a nové sa neuverejnia.
    Aby Plocha nebola prázdnejšia, dotiahne sa namiesto nich toľko starších príspevkov.
    Zatiaľ len pre správcu; pre všetkých: C8_CONTEST_FOR_ALL = true. */
-const C8_CONTEST_FOR_ALL = false;
+const C8_CONTEST_FOR_ALL = true;
 function c8ContestOn(){ return C8_CONTEST_FOR_ALL || (typeof currentUserIsAdmin !== 'undefined' && currentUserIsAdmin === true); }
 function c8IsContestText(t){
   if(typeof t !== 'string') return false;
