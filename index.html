@@ -9817,7 +9817,7 @@ function stopVoiceRecording(cancelled){
 }
 
 // Hlasové správy: najprv Cloudflare R2 (zatiaľ len správca), pri chybe Cloudinary
-const C8_R2_AUDIO_FOR_ALL = false;
+const C8_R2_AUDIO_FOR_ALL = true;
 function c8R2AudioOn(){
   try{ if(localStorage.getItem('c8r2') === '0') return false; }catch(_){}
   return C8_R2_AUDIO_FOR_ALL || (typeof currentUserIsAdmin !== 'undefined' && currentUserIsAdmin === true);
