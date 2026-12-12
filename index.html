@@ -4462,8 +4462,6 @@ body.c8v-full #view-video .video-comments-modal{position:fixed;}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check-compat.js"></script>
 <script>
-// Firestore cache v telefóne pre všetkých (true) / len správca (false)
-window.C8_FS_CACHE_FOR_ALL = true;
 /* =================================================================
    ÚLOŽISKO DÁT + PRIHLASOVANIE — Firebase (Google), zadarmo
    1. Choď na https://console.firebase.google.com → "Add project"
@@ -4531,17 +4529,6 @@ if(FIREBASE_CONFIGURED){
   }
   auth = firebase.auth();
   db = firebase.firestore();
-  // Cache v telefóne: už načítané dáta sa pri návrate do appky (do ~30 min)
-  // znova neúčtujú. Zatiaľ len pre správcu; pre všetkých C8_FS_CACHE_FOR_ALL = true.
-  // Vypnutie v konzole: localStorage.c8cache = '0'
-  try{
-    const cv = localStorage.getItem('c8cache');
-    if(cv !== '0' && (window.C8_FS_CACHE_FOR_ALL === true || cv === '1')){
-      db.enablePersistence({ synchronizeTabs: true })
-        .then(()=>{ window.c8FsCacheOn = true; console.log('[Cache] Firestore cache zapnutá'); })
-        .catch(e => console.warn('[Cache] nedá sa zapnúť (appka beží normálne bez nej):', e && e.code));
-    }
-  }catch(e){ console.warn('[Cache] chyba:', e); }
   rtdb = firebase.database();
 }
 
@@ -5407,15 +5394,8 @@ function doLogout(){
   pauseAllVideoSectionMedia(); // odhlásili sme sa - akékoľvek video na pozadí sa musí zastaviť
   if(FIREBASE_CONFIGURED && auth){
     // natívna apka: najprv odhlás telefón zo zvonenia, potom sa odhlás
-    const outP = C8_NATIVE ? c8NativeRemoveToken().finally(()=>auth.signOut()) : auth.signOut();
-    // po odhlásení vymaž cache z tohto zariadenia (aby tu neostali dáta predošlého účtu)
-    if(window.c8FsCacheOn && db){
-      Promise.resolve(outP).catch(()=>{}).then(()=> db.terminate())
-        .then(()=> db.clearPersistence())
-        .then(()=> console.log('[Cache] vymazaná po odhlásení'))
-        .catch(e => console.warn('[Cache] vymazanie zlyhalo:', e && e.code))
-        .finally(()=>{ try{ location.reload(); }catch(_){} });
-    }
+    if(C8_NATIVE) c8NativeRemoveToken().finally(()=>auth.signOut());
+    else auth.signOut();
   }
   currentUser = null;
   currentUserIsAdmin = false;
@@ -11125,7 +11105,7 @@ if(FIREBASE_CONFIGURED){
         if(prof.exists && prof.data().avatarPhoto) photoURL = prof.data().avatarPhoto;
         if(prof.exists) showLastOnline = !!prof.data().showLastOnline;
         if(prof.exists) currentUserIsAdmin = prof.data().isAdmin === true;
-        if(currentUserIsAdmin){ try{ if(localStorage.getItem('c8lazyv') === null) localStorage.setItem('c8lazyv', '1'); if(localStorage.getItem('c8cache') === null) localStorage.setItem('c8cache', '1'); }catch(_){} }
+        if(currentUserIsAdmin){ try{ if(localStorage.getItem('c8lazyv') === null) localStorage.setItem('c8lazyv', '1'); }catch(_){} }
         if(prof.exists && (prof.data().modBanned === true || prof.data().adminBanned === true) && prof.data().isAdmin !== true){
           alert(typeof c8botTxt==='function' ? c8botTxt('banned') : 'Tvoj účet bol zablokovaný.');
           await auth.signOut();
