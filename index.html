@@ -9816,7 +9816,35 @@ function stopVoiceRecording(cancelled){
   voiceMediaRecorder.stop();
 }
 
-function uploadAudioBlobToCloudinary(blob){
+// Hlasové správy: najprv Cloudflare R2 (zatiaľ len správca), pri chybe Cloudinary
+const C8_R2_AUDIO_FOR_ALL = false;
+function c8R2AudioOn(){
+  try{ if(localStorage.getItem('c8r2') === '0') return false; }catch(_){}
+  return C8_R2_AUDIO_FOR_ALL || (typeof currentUserIsAdmin !== 'undefined' && currentUserIsAdmin === true);
+}
+function c8R2AudioExt(blob){
+  const t = String(blob && blob.type || '').toLowerCase();
+  if(t.indexOf('webm') >= 0) return 'webm';
+  if(t.indexOf('ogg') >= 0) return 'ogg';
+  if(t.indexOf('mp4') >= 0 || t.indexOf('m4a') >= 0 || t.indexOf('aac') >= 0) return 'm4a';
+  if(t.indexOf('mpeg') >= 0 || t.indexOf('mp3') >= 0) return 'mp3';
+  if(t.indexOf('wav') >= 0) return 'wav';
+  return 'webm';
+}
+async function uploadAudioBlobToCloudinary(blob){
+  let why = '';
+  if(c8R2AudioOn() && blob && auth && auth.currentUser){
+    try{
+      const ext = c8R2AudioExt(blob);
+      const j = await c8R2Post('/upload?kind=audio&ext=' + ext, blob, blob.type || 'audio/webm');
+      if(j && j.url){ c8R2Diag('✅ Hlasová správa uložená do R2'); return j.url; }
+      why = 'bez adresy';
+    }catch(e){ why = (e && e.message) || String(e); console.warn('[R2] hlasová správa zlyhala, používam Cloudinary:', e); }
+    c8R2Diag('☁️ Hlasová správa ide na Cloudinary – dôvod: ' + (why || 'neznámy'));
+  }
+  return uploadAudioBlobToCloudinaryRaw(blob);
+}
+function uploadAudioBlobToCloudinaryRaw(blob){
   return new Promise((resolve, reject)=>{
     const url = `https://api.cloudinary.com/v1_1/${CLOUDINARY.cloudName}/video/upload`;
     const formData = new FormData();
