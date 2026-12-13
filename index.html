@@ -12544,7 +12544,7 @@ const postCardHtmlCache = new WeakMap();
    Aby Plocha nebola prázdnejšia, dotiahne sa namiesto nich toľko starších príspevkov.
    Zatiaľ len pre správcu; pre všetkých: C8_CONTEST_FOR_ALL = true. */
 const C8_CONTEST_FOR_ALL = true;
-const C8_CONTEST_TOP_FOR_ALL = false; // karta Súťaž vždy úplne hore (zatiaľ len správca)
+const C8_CONTEST_TOP_FOR_ALL = true; // karta Súťaž vždy úplne hore pre všetkých
 function c8ContestOn(){ return C8_CONTEST_FOR_ALL || (typeof currentUserIsAdmin !== 'undefined' && currentUserIsAdmin === true); }
 function c8IsContestText(t){
   if(typeof t !== 'string') return false;
