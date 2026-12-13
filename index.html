@@ -12544,6 +12544,7 @@ const postCardHtmlCache = new WeakMap();
    Aby Plocha nebola prázdnejšia, dotiahne sa namiesto nich toľko starších príspevkov.
    Zatiaľ len pre správcu; pre všetkých: C8_CONTEST_FOR_ALL = true. */
 const C8_CONTEST_FOR_ALL = true;
+const C8_CONTEST_TOP_FOR_ALL = false; // karta Súťaž vždy úplne hore (zatiaľ len správca)
 function c8ContestOn(){ return C8_CONTEST_FOR_ALL || (typeof currentUserIsAdmin !== 'undefined' && currentUserIsAdmin === true); }
 function c8IsContestText(t){
   if(typeof t !== 'string') return false;
@@ -12640,8 +12641,9 @@ function renderPosts(){
     visible = allVis.filter(p => !c8IsContestPost(p));
     const people = c8ContestParticipants();
     if(people.length){
-      // karta je na mieste najnovšieho súťažného príspevku, inak navrchu
-      const firstIdx = contestList.length ? allVis.indexOf(contestList[0]) : 0;
+      // karta úplne navrchu Plochy (C8_CONTEST_TOP_FOR_ALL / správca), inak na mieste najnovšieho súťažného príspevku
+      const onTop = C8_CONTEST_TOP_FOR_ALL || (typeof currentUserIsAdmin !== 'undefined' && currentUserIsAdmin === true);
+      const firstIdx = (!onTop && contestList.length) ? allVis.indexOf(contestList[0]) : 0;
       const pos = allVis.slice(0, firstIdx).filter(p => !c8IsContestPost(p)).length;
       visible.splice(pos, 0, { id: 'c8contest', __contest: people, __cposts: contestList });
     }
