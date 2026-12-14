@@ -9466,7 +9466,7 @@ function subscribeToChatMessages(keepLimit){
             const lab = document.createElement('div'); lab.className = 'c8st-crl';
             lab.textContent = mine ? t('Odpovedal(a) si na príbeh') : t('Odpovedal(a) na tvoj príbeh');
             wrap.appendChild(lab);
-            if(m.story.thumb && /^https:\/\/res\.cloudinary\.com\//.test(m.story.thumb)){
+            if(m.story.thumb && /^https:\/\/(res\.cloudinary\.com|media\.connect8\.eu)\//.test(m.story.thumb)){
               const im = document.createElement('img'); im.loading = 'lazy'; im.alt = ''; im.src = m.story.thumb;
               im.onerror = ()=> im.remove();
               im.style.cursor = 'pointer';
@@ -25417,7 +25417,7 @@ function c8botInfo(){
         let photoUrl;
         try{ photoUrl = await processImageFile(file, 1080, 0.8); }
         finally{ window.c8ForceCloudinary = false; }
-        if(!/^https:\/\/res\.cloudinary\.com\//.test(photoUrl)) throw new Error(T('Fotku sa nepodarilo nahrať.'));
+        if(!/^https:\/\/(res\.cloudinary\.com|media\.connect8\.eu)\//.test(photoUrl)) throw new Error(T('Fotku sa nepodarilo nahrať.'));
         const now = Date.now();
         await db.collection('stories').add({
           uid: u.uid,
