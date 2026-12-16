@@ -14727,13 +14727,31 @@ function bindVideoEndedListener(scroller){
   }, true);
 }
 
+// Oprava auto scrollu (spoľahlivé zistenie konca YouTube videa + presný posun) – najprv len správca
+const C8_VAUTO_FIX_FOR_ALL = false;
+function c8VautoFixOn(){
+  try{ const v = localStorage.getItem('c8vauto'); if(v === '0') return false; if(v === '1') return true; }catch(_){}
+  return C8_VAUTO_FIX_FOR_ALL || (typeof currentUserIsAdmin !== 'undefined' && currentUserIsAdmin);
+}
+let c8vEndAt = {};
 // Zavolá sa, keď dané video (natívne <video> alebo YouTube) doigrá do konca.
 function handleVideoEnded(id){
+  if(c8VautoFixOn()){
+    // ochrana proti dvojitému volaniu (koniec zistený viacerými spôsobmi naraz)
+    if(Date.now() - (c8vEndAt[id] || 0) < 2500) return;
+    c8vEndAt[id] = Date.now();
+  }
   if(videoAutoScroll){
     const card = document.querySelector('.video-card[data-vid="'+id+'"]');
     const next = card && card.nextElementSibling;
     if(next && next.classList && next.classList.contains('video-card')){
       const scroller = document.getElementById('video-scroller');
+      if(scroller && c8VautoFixOn()){
+        // presná poloha ďalšieho videa v rámci scrollera (offsetTop nemusí byť voči scrolleru)
+        const top = scroller.scrollTop + next.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+        scroller.scrollTo({top: Math.round(top), behavior:'smooth'});
+        return;
+      }
       // POZOR: zámerne NEPOUŽÍVAME next.scrollIntoView() - to vie "vytiahnuť"
       // scroll aj na nadradených prvkoch (napr. celej stránke), aj keď majú
       // overflow:hidden, lebo scrollIntoView to ignoruje. Posúvame preto priamo
@@ -14766,11 +14784,14 @@ function replayMedia(id){
 // len ak sme mu predtým poslali "listening". Tu ich zachytávame a pri
 // prechode do stavu 0 (ENDED) zavoláme handleVideoEnded (rovnako ako pri <video>).
 let ytLastPlayerState = {};
+let c8YtProg = {};
 window.addEventListener('message', function(e){
   if(typeof e.data !== 'string') return;
   let data;
   try{ data = JSON.parse(e.data); }catch(err){ return; }
-  if(data.event !== 'infoDelivery' || !data.info || typeof data.info.playerState === 'undefined') return;
+  if(data.event !== 'infoDelivery' || !data.info) return;
+  const fixOn = c8VautoFixOn();
+  if(!fixOn && typeof data.info.playerState === 'undefined') return;
   const iframes = document.querySelectorAll('#video-scroller iframe');
   let matched = null;
   iframes.forEach(f=>{ if(f.contentWindow === e.source) matched = f; });
@@ -14778,6 +14799,22 @@ window.addEventListener('message', function(e){
   const card = matched.closest('.video-card');
   if(!card) return;
   const id = card.dataset.vid;
+  if(fixOn){
+    matched.dataset.ytInfo = '1';
+    // koniec videa aj podľa času (YouTube niekedy nepošle stav ENDED alebo video sám zopakuje)
+    const st = c8YtProg[id] || (c8YtProg[id] = { t:0, d:0, done:false });
+    const inf = data.info;
+    if(typeof inf.duration === 'number' && inf.duration > 0) st.d = inf.duration;
+    if(typeof inf.currentTime === 'number'){
+      const t = inf.currentTime;
+      const looped = st.d > 3 && st.t > st.d - 2.5 && t < 2;
+      const nearEnd = st.d > 3 && t >= st.d - 0.6;
+      if(!st.done && (looped || nearEnd)){ st.done = true; st.t = t; handleVideoEnded(id); return; }
+      if(st.d > 3 && t < st.d - 3) st.done = false;
+      st.t = t;
+    }
+    if(typeof inf.playerState === 'undefined') return;
+  }
   const state = data.info.playerState;
   if(state === 0 && ytLastPlayerState[id] !== 0){
     handleVideoEnded(id);
@@ -15081,6 +15118,14 @@ function mountAndPlay(card){
         // Bez tohto "listening" príkazu nám YouTube neposiela stavové správy
         // (infoDelivery), takže by sme nevedeli zistiť koniec videa.
         try{ iframe.contentWindow.postMessage(JSON.stringify({event:'listening', id: iframe.id}), '*'); }catch(err){}
+        if(c8VautoFixOn()){
+          // prehrávač YouTube sa vo vnútri pripravuje dlhšie – "listening" zopakujeme, kým neodpovie
+          delete c8YtProg[id];
+          [500, 1200, 2500, 4500, 8000].forEach(ms => setTimeout(()=>{
+            if(iframe.dataset.ytInfo === '1' || !iframe.isConnected) return;
+            try{ iframe.contentWindow.postMessage(JSON.stringify({event:'listening', id: iframe.id}), '*'); }catch(err){}
+          }, ms));
+        }
       }, {once:true});
     } else {
       playMedia(id, {autoplay:true});
