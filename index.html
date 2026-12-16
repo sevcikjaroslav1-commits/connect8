@@ -14728,7 +14728,7 @@ function bindVideoEndedListener(scroller){
 }
 
 // Oprava auto scrollu (spoľahlivé zistenie konca YouTube videa + presný posun) – najprv len správca
-const C8_VAUTO_FIX_FOR_ALL = false;
+const C8_VAUTO_FIX_FOR_ALL = true;
 function c8VautoFixOn(){
   try{ const v = localStorage.getItem('c8vauto'); if(v === '0') return false; if(v === '1') return true; }catch(_){}
   return C8_VAUTO_FIX_FOR_ALL || (typeof currentUserIsAdmin !== 'undefined' && currentUserIsAdmin);
