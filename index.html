@@ -12560,7 +12560,39 @@ function c8IsContestPost(p){
   return !hasPhotos && !str(p.video) && !hasLink && !hasFile && !str(p.img) && !p.isVizitka;
 }
 let c8PostsLastDoc = null, c8ExtraPosts = [], c8ExtraKey = '', c8ExtraBusy = false;
+// Nové dotiahnutie: sťahuje staršie príspevky po 100, kým na Ploche nie je 80 bežných (nie súťažných), max 4 dávky
+const C8_TOPUP2_FOR_ALL = false;
+function c8TopUp2On(){
+  try{ const v = localStorage.getItem('c8topup2'); if(v === '0') return false; if(v === '1') return true; }catch(_){}
+  return C8_TOPUP2_FOR_ALL || (typeof currentUserIsAdmin !== 'undefined' && currentUserIsAdmin === true);
+}
+let c8ExtraCursor = null, c8ExtraPages = 0, c8ExtraDone = false;
+function c8ContestTopUp2(){
+  try{
+    if(!c8ContestOn() || !db || !c8PostsLastDoc || c8ExtraBusy || c8ExtraDone) return;
+    const normal = posts.filter(p => !c8IsContestPost(p)).length;
+    if(normal >= 80 || c8ExtraPages >= 4) return;
+    c8ExtraBusy = true;
+    const cur = c8ExtraCursor || c8PostsLastDoc;
+    db.collection('posts').orderBy('createdAt','desc').startAfter(cur).limit(100).get().then(snap=>{
+      const arr = docsToArray(snap);
+      c8ExtraPages++;
+      if(snap.docs.length) c8ExtraCursor = snap.docs[snap.docs.length - 1];
+      if(snap.docs.length < 100) c8ExtraDone = true;
+      const haveX = new Set(c8ExtraPosts.map(p => String(p.id)));
+      arr.forEach(p => { if(!haveX.has(String(p.id))) c8ExtraPosts.push(p); });
+      const have = new Set(posts.map(p => String(p.id)));
+      arr.forEach(p => { if(!have.has(String(p.id))) posts.push(p); });
+      posts.sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
+      console.log('[Súťaž] dávka ' + c8ExtraPages + ': +' + arr.length + ' starších, bežných spolu: ' + posts.filter(p => !c8IsContestPost(p)).length);
+      c8ExtraBusy = false;
+      if(document.getElementById('app').style.display === 'block') renderPosts(); // render zavolá dotiahnutie znova, ak treba ďalšiu dávku
+    }).catch(e => { console.warn('[Súťaž] dotiahnutie starších príspevkov zlyhalo:', e); c8ExtraDone = true; })
+      .finally(()=>{ c8ExtraBusy = false; });
+  }catch(e){ console.warn('[Súťaž]', e); c8ExtraBusy = false; }
+}
 function c8ContestTopUp(){
+  if(c8TopUp2On()) return c8ContestTopUp2();
   try{
     if(!c8ContestOn() || !db || !c8PostsLastDoc || c8ExtraBusy) return;
     const hidden = posts.filter(c8IsContestPost).length;
