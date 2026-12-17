@@ -12561,7 +12561,7 @@ function c8IsContestPost(p){
 }
 let c8PostsLastDoc = null, c8ExtraPosts = [], c8ExtraKey = '', c8ExtraBusy = false;
 // Nové dotiahnutie: sťahuje staršie príspevky po 100, kým na Ploche nie je 80 bežných (nie súťažných), max 4 dávky
-const C8_TOPUP2_FOR_ALL = false;
+const C8_TOPUP2_FOR_ALL = true;
 function c8TopUp2On(){
   try{ const v = localStorage.getItem('c8topup2'); if(v === '0') return false; if(v === '1') return true; }catch(_){}
   return C8_TOPUP2_FOR_ALL || (typeof currentUserIsAdmin !== 'undefined' && currentUserIsAdmin === true);
