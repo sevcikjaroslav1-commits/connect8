@@ -29096,7 +29096,7 @@ html body #view-profile.c8pd-on #c8pv-row,html body #view-profile.c8pd-on #c8pv-
 
   /* ---------- nahratie a odkaz ---------- */
   // Dokumenty do R2 (media.connect8.eu/d/…) – najprv len správca; pri chybe záloha Cloudinary
-  const C8_R2_DOC_FOR_ALL = false;
+  const C8_R2_DOC_FOR_ALL = true;
   function r2DocOn(){
     try{ if(window.c8ForceCloudinary) return false; const v = localStorage.getItem('c8r2doc'); if(v === '0') return false; if(v === '1') return true; }catch(_){}
     return C8_R2_DOC_FOR_ALL || (typeof currentUserIsAdmin !== 'undefined' && currentUserIsAdmin === true);
