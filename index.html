@@ -29095,7 +29095,26 @@ html body #view-profile.c8pd-on #c8pv-row,html body #view-profile.c8pd-on #c8pv-
   }
 
   /* ---------- nahratie a odkaz ---------- */
+  // Dokumenty do R2 (media.connect8.eu/d/…) – najprv len správca; pri chybe záloha Cloudinary
+  const C8_R2_DOC_FOR_ALL = false;
+  function r2DocOn(){
+    try{ if(window.c8ForceCloudinary) return false; const v = localStorage.getItem('c8r2doc'); if(v === '0') return false; if(v === '1') return true; }catch(_){}
+    return C8_R2_DOC_FOR_ALL || (typeof currentUserIsAdmin !== 'undefined' && currentUserIsAdmin === true);
+  }
+  const R2_DOC_EXT = ['pdf','txt','csv','rtf','doc','docx','xls','xlsx','ppt','pptx','odt','ods','png','jpg','jpeg','stl','svg','zip'];
   async function uploadBlob(blob, name){
+    if(r2DocOn() && typeof c8R2Post === 'function' && auth && auth.currentUser && blob && blob.size <= 25 * 1024 * 1024){
+      const ext = (String(name || '').match(/\.([a-z0-9]{1,5})$/i) || [,''])[1].toLowerCase();
+      if(R2_DOC_EXT.includes(ext)){
+        try{
+          const j = await c8R2Post('/upload?kind=doc&ext=' + ext + '&name=' + encodeURIComponent(String(name).slice(0, 120)), blob, blob.type || 'application/octet-stream');
+          if(typeof c8R2Diag === 'function') c8R2Diag('✅ Dokument uložený do R2');
+          return { url:j.url, publicId:'', resourceType:'r2' };
+        }catch(e){
+          if(typeof c8R2Diag === 'function') c8R2Diag('⚠️ R2 dokument zlyhal (' + (e && e.message || e) + ') – skúšam Cloudinary');
+        }
+      }
+    }
     if(typeof CLOUDINARY === 'undefined' || !CLOUDINARY.cloudName) throw new Error('Nahrávanie nie je nastavené');
     const presets = [CLOUDINARY.fileUploadPreset, CLOUDINARY.uploadPreset].filter((x, i, a) => x && a.indexOf(x) === i);
     let last = null;
