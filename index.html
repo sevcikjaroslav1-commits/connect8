@@ -20845,7 +20845,9 @@ c8ApplyFriendsView();
     }catch(e){ console.warn('Krajina používateľa sa neuložila:', e); }
   }
   window.c8CountryEnsure = c8CountryEnsure;
-  window.c8GlobeSetCounts = c => { counts = c || {}; }; // na testovanie
+  // krajiny, ktorých vlajka sa na zemeguli nikdy nezobrazí
+  const C8_GLOBE_HIDE = ['tr'];
+  window.c8GlobeSetCounts = c => { counts = {}; Object.keys(c || {}).forEach(k=>{ if(!C8_GLOBE_HIDE.includes(k)) counts[k] = c[k]; }); }; // na testovanie
 
   // ---- súhrnné počty krajín (verejné, čítateľné aj bez prihlásenia) ----
   let counts = {};
@@ -20857,7 +20859,7 @@ c8ApplyFriendsView();
       countsUnsub = db.collection('stats').doc('countries').onSnapshot(s=>{
         const d = (s && s.exists) ? (s.data() || {}) : {};
         const c = {};
-        Object.keys(d).forEach(k=>{ const v = Number(d[k]); if(v > 0 && /^[a-z]{2}$/.test(k)) c[k] = v; });
+        Object.keys(d).forEach(k=>{ const v = Number(d[k]); if(v > 0 && /^[a-z]{2}$/.test(k) && !C8_GLOBE_HIDE.includes(k)) c[k] = v; });
         counts = c;
       }, ()=>{ countsUnsub = null; });
     }catch(e){ countsUnsub = null; }
